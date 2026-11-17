@@ -78,7 +78,7 @@ class Step(QWidget):
         root.setContentsMargins(S6, S5, S6, S4)
         root.setSpacing(0)
 
-        root.addWidget(label(self.title, "title"))
+        root.addWidget(label(self.title, "title", wrap=True))
         if self.lead:
             root.addWidget(spacer(S2))
             lead = label(self.lead, "lead", wrap=True)
@@ -166,23 +166,23 @@ class RecommendStep(Step):
         head.addWidget(label(f"{rec.total_mb / 1024:.1f} GB download", "caption"))
         main.box.addLayout(head)
 
-        main.box.addWidget(label(rec.asr.title))
+        main.box.addWidget(label(rec.asr.title, wrap=True))
         main.box.addWidget(label(rec.asr.blurb, "caption", wrap=True))
         if rec.asr.measured_on:
             row = QHBoxLayout()
             row.setSpacing(S2)
             row.addWidget(Badge("measured", self.p, strong=True))
-            row.addWidget(label(rec.asr.measured_on, "mono"), 1)
+            row.addWidget(label(rec.asr.measured_on, "mono", wrap=True), 1)
             main.box.addLayout(row)
 
         main.box.addWidget(spacer(S2))
         if rec.llm:
             where = "graphics card" if rec.llm_device == "gpu" else "processor"
             main.box.addWidget(label(
-                f"{rec.llm.title} — self-correction, on the {where}"))
+                f"{rec.llm.title} — self-correction, on the {where}", wrap=True))
             main.box.addWidget(label(rec.llm.blurb, "caption", wrap=True))
         else:
-            main.box.addWidget(label("Offline dictionary spelling — no language model", ""))
+            main.box.addWidget(label("Offline dictionary spelling — no language model", wrap=True))
             main.box.addWidget(label(
                 "A small bundled dictionary corrects unambiguous lowercase typos. "
                 "Names and ambiguous words stay unchanged. Spoken self-corrections "
@@ -197,10 +197,10 @@ class RecommendStep(Step):
             for alt in rec.alternatives:
                 a = Card(selectable=True)
                 a.box.setSpacing(2)
-                a.box.addWidget(label(alt.title))
+                a.box.addWidget(label(alt.title, wrap=True))
                 a.box.addWidget(label(alt.blurb, "caption", wrap=True))
                 if alt.measured_on:
-                    a.box.addWidget(label(alt.measured_on, "mono"))
+                    a.box.addWidget(label(alt.measured_on, "mono", wrap=True))
                 self._wire(main, a, alt)
                 self.body.addWidget(a)
 
@@ -411,10 +411,11 @@ class Wizard(QWidget):
     download_progress = Signal(object)
     download_finished = Signal(str)
 
-    def __init__(self, palette: Palette = DARK, machine=None):
+    def __init__(self, palette: Palette = DARK, machine=None, inputs=None):
         super().__init__()
         self.p = palette
         self.machine = machine or hardware.detect()
+        self._inputs = inputs
         self.rec = catalog.recommend(self.machine)
         self.choice = "recommended"
         self.hotkey_label = ("Win + H" if self.machine.system.get("os") == "windows"
@@ -503,6 +504,8 @@ class Wizard(QWidget):
 
     # -- Hooks the application provides ----------------------------------
     def list_inputs(self) -> list[dict]:
+        if self._inputs is not None:
+            return self._inputs
         from ..audio import list_input_devices
         return list_input_devices()
 
@@ -564,7 +567,10 @@ class Wizard(QWidget):
         self.back_btn.setEnabled(True)
         self._progress_bar.deleteLater()
         if error:
-            self.stack.currentWidget().status.setText(f"Download failed: {error}. Retry Finish.")
+            from ..problems import resolve
+            code = "disk_full" if any(x in error.lower() for x in ("no space", "disk full", "errno 28")) else "download_failed"
+            problem = resolve(code)
+            self.stack.currentWidget().status.setText(problem.title + ". " + problem.hint)
         else:
             self.finished.emit(self.result())
 

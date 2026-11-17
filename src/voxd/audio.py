@@ -239,6 +239,15 @@ def peak(pcm: bytes) -> float:
     return (max(map(abs, a)) / 32768.0) if a else 0.0
 
 
+def rms(pcm: bytes) -> float:
+    """Normalised RMS of signed 16-bit PCM; incomplete samples are ignored."""
+    if len(pcm) < 2:
+        return 0.0
+    samples = array.array("h")
+    samples.frombytes(pcm[:len(pcm) // 2 * 2])
+    return math.sqrt(sum(x * x for x in samples) / len(samples)) / 32768
+
+
 def rms_dbfs(pcm: bytes) -> float:
     if len(pcm) < 2:
         return -99.0
@@ -254,7 +263,7 @@ class LevelMonitor:
     """Live level feed for the meter in the setup wizard."""
 
     def __init__(self, device, on_level):
-        self.rec = Recorder(device, on_block=lambda c: on_level(peak(c)))
+        self.rec = Recorder(device, on_block=lambda c: on_level(rms(c)))
         self.rec.retain_audio = False
 
     def start(self):

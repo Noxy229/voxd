@@ -52,12 +52,10 @@ def speech_levels(n: int, seed: int = 3) -> list[float]:
 def overlay_image(state: str, text: str, pal, seed: int = 3) -> QImage:
     ov = Overlay(pal)
     ov.state, ov.text, ov._fade = state, text, 1.0
-    if state == "thinking":
-        ov.levels = [0.12 + 0.1 * math.sin(i * 0.5) for i in range(len(ov.levels))]
-    elif state in ("problem",):
-        ov.levels = [0.0] * len(ov.levels)
-    else:
-        ov.levels = speech_levels(len(ov.levels), seed)
+    ov.wave.push(0.12)
+    for _ in range(30):
+        ov.wave.step()
+    ov.wave.phase = seed * 0.4
     ov._relayout()
     ov.resize(ov.width(), CAPSULE_H)
     return ov.grab().toImage()

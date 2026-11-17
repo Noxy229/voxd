@@ -10,7 +10,6 @@ into the overlay instead of the target field.
 
 from __future__ import annotations
 
-import math
 import os
 import sys
 
@@ -19,13 +18,14 @@ from PySide6.QtGui import QColor, QFont, QFontMetrics, QGuiApplication, QPainter
 from PySide6.QtWidgets import QWidget
 
 from .theme import DARK, FONT_MD, S3, S4, Palette
+from .waveform import Waveform
 
-BARS = 14              # bars in the level meter
+BARS = 25              # bars in the level meter
 BAR_W = 2
 BAR_GAP = 2
-CAPSULE_H = 34
+CAPSULE_H = 48
 MAX_W = 760
-MIN_W = 190
+MIN_W = 220
 
 
 class Overlay(QWidget):
@@ -41,9 +41,9 @@ class Overlay(QWidget):
                           and any(d in desktop for d in ("kde", "plasma")))
         self.state = "idle"
         self.text = ""
-        self.levels = [0.0] * BARS
-        self._phase = 0.0
-        self._fade = 0.0
+        self.wave = Waveform(BARS)
+        self._fade = 0.18
+        self._leaving = False
 
         self.setWindowFlags(
             Qt.FramelessWindowHint
@@ -60,10 +60,10 @@ class Overlay(QWidget):
         self._font.setPixelSize(FONT_MD)
         self._fm = QFontMetrics(self._font)
 
-        # One clock for everything that moves. 30 Hz is plenty and costs little.
+        # One clock, active only while visible and moving.
         self._tick = QTimer(self)
         self._tick.timeout.connect(self._animate)
-        self._tick.setInterval(33)
+        self._tick.setInterval(16)
 
         self._hide_timer = QTimer(self)
         self._hide_timer.setSingleShot(True)
@@ -86,21 +86,24 @@ class Overlay(QWidget):
             self.text = text
         self._appear()
 
-    def show_done(self, text: str, hold_ms: int = 260):
+    def show_done(self, text: str, hold_ms: int = 650):
         self.state = "done"
         self.text = text
+        self._hide_timer.stop()
         self._appear()
         self._hide_timer.start(hold_ms)
 
     def show_problem(self, text: str, hold_ms: int = 2600):
         self.state = "problem"
-        self.text = text
+        from ..problems import resolve
+        problem = resolve(text)
+        self.text = problem.title + " · " + problem.hint
+        self._hide_timer.stop()
         self._appear()
         self._hide_timer.start(hold_ms)
 
     def push_level(self, level: float):
-        """Push a new level (0..1). The meter scrolls to the left."""
-        self.levels = self.levels[1:] + [max(0.0, min(1.0, level))]
+        self.wave.push(level)
 
     def set_text(self, text: str):
         if text != self.text:
@@ -108,18 +111,28 @@ class Overlay(QWidget):
             self._relayout()
 
     def dismiss(self):
-        self.state = "idle"
+        self._hide_timer.stop()
+        if not self.isVisible():
+            self._tick.stop()
+            self.state = "idle"
+            return
+        self._leaving = True
+        self._tick.start()
+
+    def hideEvent(self, event):
         self._tick.stop()
         self._hide_timer.stop()
-        self.hide()
+        super().hideEvent(event)
 
     # ---------------------------------------------------------- Internals
 
     def _appear(self):
         if self.tray_only:
             return
+        self._leaving = False
         self._relayout()
         if not self.isVisible():
+            self._fade = 0.18
             self.show()
         if not self._tick.isActive():
             self._tick.start()
@@ -141,23 +154,25 @@ class Overlay(QWidget):
         self.move(geo.center().x() - w // 2, geo.bottom() - CAPSULE_H - 96)
 
     def _animate(self):
-        self._phase += 0.16
-        if self._fade < 1.0:
-            self._fade = min(1.0, self._fade + 0.18)
-        if self.state == "thinking":
-            # No spinner. The bars settle into a slow wave - visibly still busy,
-            # without anything blinking.
-            self.levels = [0.12 + 0.1 * math.sin(self._phase + i * 0.5)
-                           for i in range(BARS)]
-        elif self.state in ("done", "problem"):
-            self.levels = [v * 0.82 for v in self.levels]
+        if self._leaving:
+            self._fade = max(0, self._fade - 0.12)
+            if self._fade == 0:
+                self.state = "idle"
+                self.hide()
+                return
+        else:
+            self._fade = min(1.0, self._fade + 0.12)
+        self.wave.step()
         self.update()
+        if self.state in ("done", "problem") and self._fade == 1 and not self._leaving:
+            self._tick.stop()
 
     # ------------------------------------------------------------ Painting
 
     def paintEvent(self, _e):
         p = self.p
         qp = QPainter(self)
+        qp.setOpacity(self._fade)
         qp.setRenderHint(QPainter.Antialiasing, True)
         qp.setRenderHint(QPainter.TextAntialiasing, True)
 
@@ -166,11 +181,11 @@ class Overlay(QWidget):
         path.addRoundedRect(r, CAPSULE_H / 2, CAPSULE_H / 2)
 
         bg = QColor(p.bg)
-        bg.setAlphaF(0.93 * self._fade)
+        bg.setAlphaF(0.97)
         qp.fillPath(path, bg)
 
         border = QColor(p.line)
-        border.setAlphaF(0.9 * self._fade)
+        border.setAlphaF(0.9)
         qp.strokePath(path, border)
 
         self._paint_meter(qp)
@@ -178,20 +193,8 @@ class Overlay(QWidget):
         qp.end()
 
     def _paint_meter(self, qp: QPainter):
-        p = self.p
-        x = S4
-        mid = self.height() / 2
-        base = QColor(p.accent if self.state in ("listening", "thinking")
-                      else p.warn if self.state == "problem" else p.text_dim)
-
-        for i, lv in enumerate(self.levels):
-            # Square root compresses the dynamics so quiet speech stays visible.
-            h = 2 + (CAPSULE_H - 16) * math.sqrt(lv)
-            c = QColor(base)
-            # Newer values on the right are stronger, giving the meter direction.
-            c.setAlphaF((0.28 + 0.72 * (i / max(1, BARS - 1))) * self._fade)
-            qp.fillRect(QRectF(x, mid - h / 2, BAR_W, h), c)
-            x += BAR_W + BAR_GAP
+        self.wave.paint(qp, QRectF(S4, 7, BARS * (BAR_W + BAR_GAP),
+                                  self.height() - 14), self.p, self.state)
 
     def _paint_text(self, qp: QPainter):
         if not self.text:
@@ -200,11 +203,10 @@ class Overlay(QWidget):
         x = S4 + BARS * (BAR_W + BAR_GAP) + S3
         avail = self.width() - x - S4
         # Elide from the left: the most recent words are the ones that matter.
-        shown = self._fm.elidedText(self.text, Qt.ElideLeft, int(avail))
+        shown = self._fm.elidedText(self.text, Qt.ElideRight if self.state == "problem" else Qt.ElideLeft, int(avail))
 
         col = QColor(p.text_dim if self.state == "listening"
                      else p.warn if self.state == "problem" else p.text)
-        col.setAlphaF(self._fade)
         qp.setFont(self._font)
         qp.setPen(col)
         qp.drawText(QRectF(x, 0, avail, self.height()),

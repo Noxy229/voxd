@@ -80,3 +80,123 @@ def test_plasma_wayland_suppresses_focus_stealing_overlay(qt, monkeypatch):
     assert win.tray_only
     assert not win.isVisible()
     assert not win._tick.isActive()
+
+
+def test_overlay_fades_and_stops_all_hidden_timers(qt):
+    win = Overlay()
+    win.tray_only = False
+    win.show_listening('quiet speech')
+    win.push_level(0.015)
+    for _ in range(20):
+        win._animate()
+    assert win.wave.level > 0.2
+    assert win._fade == 1
+    win.dismiss()
+    for _ in range(20):
+        win._animate()
+    assert not win.isVisible()
+    assert not win._tick.isActive()
+    assert not win._hide_timer.isActive()
+
+
+def test_static_overlay_states_settle_without_frame_timer(qt):
+    win = Overlay()
+    win.tray_only = False
+    for show in (lambda: win.show_done('Inserted'), lambda: win.show_problem('silent_input')):
+        show()
+        for _ in range(20):
+            win._animate()
+        assert not win._tick.isActive()
+        assert win._hide_timer.isActive()
+    assert 'No microphone signal' in win.text
+    assert 'Unmute' in win.text
+    win.hide()
+
+
+def test_waveform_attack_release_and_stale_decay():
+    from voxd.ui.waveform import Waveform
+    wave = Waveform()
+    wave.push(0.01)  # -40dBFS speech is visible
+    for _ in range(10):
+        wave.step()
+    assert wave.level > 0.25
+    wave.push(float('nan'))
+    assert wave.target == 0
+    first = wave.level
+    wave.step()
+    assert 0 < wave.level < first
+    wave.updated -= 5
+    for _ in range(120):
+        wave.step()
+    assert wave.level < 0.001
+
+
+def test_level_meter_stops_when_hidden(qt):
+    from voxd.ui.theme import DARK
+    from voxd.ui.widgets import LevelMeter
+    win = LevelMeter(DARK)
+    win.show()
+    win.push(0.1)
+    assert win._tick.isActive()
+    win.hide()
+    assert not win._tick.isActive()
+    win.push(0.2)
+    assert not win._tick.isActive()
+
+
+def test_tray_states_render_distinctly_without_running_app(qt):
+    from voxd.app import Application
+    from voxd.ui.theme import DARK
+    app = Application.__new__(Application)
+    app.qt, app.palette, app._tray_level = qt, DARK, 0.6
+    rendered = []
+    for state in ('idle', 'loading', 'listening', 'thinking', 'problem'):
+        app._state = state
+        image = app._tray_icon().pixmap(32, 32).toImage()
+        rendered.append(bytes(image.constBits()))
+    assert len(set(rendered)) == 5
+
+
+def test_problem_details_are_nonmodal_and_plain_text(qt):
+    from voxd.problems import resolve
+    from voxd.ui.problem_details import ProblemDetails
+    from voxd.ui.theme import DARK
+    win = ProblemDetails(resolve('silent_input'), DARK)
+    win.show()
+    assert not win.isModal()
+    win.resize(380, 260)
+    qt.processEvents()
+    assert win.width() == 380
+    win.close()
+
+
+def test_recommendation_wraps_without_horizontal_scroll(wizard, qt):
+    from PySide6.QtWidgets import QScrollArea
+    wizard.resize(520, 430)
+    wizard.stack.setCurrentIndex(2)
+    wizard.show()
+    qt.processEvents()
+    scroll = wizard.stack.widget(2).findChild(QScrollArea)
+    assert scroll.horizontalScrollBar().maximum() == 0
+
+
+def test_plasma_tray_receives_problem_and_throttles_levels(qt):
+    from voxd.app import Application
+    from voxd.config import Config
+    app = Application.__new__(Application)
+    messages, icons, tips = [], [], []
+    app.qt, app.cfg = qt, Config()
+    from voxd.ui.theme import DARK
+    app.palette = DARK
+    app.overlay = SimpleNamespace(tray_only=True)
+    app._state, app._last_latency, app._last_icon_update = 'idle', 0.7, 0
+    app._problem_action = SimpleNamespace(setText=lambda _: None, setEnabled=lambda _: None)
+    app.tray = SimpleNamespace(setIcon=icons.append, setToolTip=tips.append,
+                               showMessage=lambda *args: messages.append(args))
+    for _ in range(20):
+        app._on_state('listening', '', 0.03)
+    assert len(icons) == 1
+    assert 'Listening' in tips[-1] and '0.7s' in tips[-1]
+    app._on_state('problem', 'silent_input', 0)
+    assert messages[-1][0] == 'No microphone signal'
+    assert 'Unmute' in messages[-1][1]
