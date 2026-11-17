@@ -29,10 +29,11 @@ _MODS = {"alt": MOD_ALT, "ctrl": MOD_CONTROL, "control": MOD_CONTROL,
 RESERVED = {"super+h", "win+h", "windows+h", "meta+h",
             "super+alt+h", "win+alt+h", "windows+alt+h", "meta+alt+h"}
 _RESERVED_PARTS = {tuple(sorted(value.split("+"))) for value in RESERVED}
-# Ordered per-action retries; all avoid the Windows-logo-key namespace.
+# Ordered per-action retries; all avoid the Windows-logo-key namespace, and no
+# chain contains another action's default (that would steal its shortcut).
 FALLBACKS = {
-    "toggle": ("Ctrl+Alt+Space", "Ctrl+Alt+F9", "Ctrl+Alt+Pause"),
-    "raw": ("Ctrl+Alt+Shift+Space", "Ctrl+Alt+Shift+F9", "Ctrl+Alt+Shift+Pause"),
+    "toggle": ("Ctrl+Alt+Space", "Ctrl+Alt+F9", "Ctrl+Alt+F8"),
+    "raw": ("Ctrl+Alt+Shift+Space", "Ctrl+Alt+Shift+F9", "Ctrl+Alt+Shift+F8"),
     "cancel": ("Ctrl+Alt+Pause", "Ctrl+Alt+F10", "Ctrl+Alt+Shift+F10"),
 }
 
