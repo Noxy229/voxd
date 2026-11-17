@@ -19,14 +19,14 @@ from voxd.session import Session
     ('We meet Tuesday, no, Wednesday.', 'We meet Wednesday.'),
     ('I need the red one, actually, the blue one', 'I need the blue one'),
     ('Dienstag, ich meine, Mittwoch', 'Mittwoch'),
-    ('Dienstag ich meinte Mittwoch', 'Mittwoch'),
-    ('Dienstag besser gesagt Mittwoch', 'Mittwoch'),
+    ('Dienstag, ich meinte, Mittwoch', 'Mittwoch'),
+    ('Dienstag, besser gesagt, Mittwoch', 'Mittwoch'),
     ('Dienstag, Korrektur, Mittwoch', 'Mittwoch'),
     ('Dienstag, Quatsch, Mittwoch', 'Mittwoch'),
     ('Montag, nee, Freitag', 'Freitag'),
     ('Montag, ne, Freitag', 'Freitag'),
     ('Tuesday, wait, Wednesday', 'Wednesday'),
-    ('Friday or rather Saturday', 'Saturday'),
+    ('Friday, or rather, Saturday', 'Saturday'),
     ('Monday, rather, Friday', 'Friday'),
     ('Use this, scratch that', ''),
     ('Use this, scratch that,', ''),
@@ -159,3 +159,40 @@ def test_spelling_does_not_reapply_legacy_filler_regex():
 ])
 def test_numbers_and_emphasis(text, expected):
     assert apply(text) == expected
+
+
+@pytest.mark.parametrize('source', [
+    'Ich frage mich, ob ich meine Arbeit schaffe.',
+    'I know what I mean by this.', 'The team discussed scratch that.',
+    'Ich besuche meine Tante und ich meine Mutter.',
+    'Ich hoffe, dass ich meinen Hund wiedersehe.',
+    'Ich frage mich, ob ich meiner Mutter helfe.',
+    'Ich weiß, was ich meine.', 'Ich glaube, ich meine das ernst.',
+    'I mean it.', 'I mean business.', 'Please wait for me.',
+    'There is no one here.', 'I am sorry for the delay.',
+    'Wir müssen die Korrektur lesen.', 'Wir können Quatsch erzählen.',
+    'Bitte vergiss das nicht.', 'Bitte streich das Wort.',
+    'The phrase or rather is useful.', 'I was wondering what I mean to you.',
+    'Er fragt, ob ich meinte, dass es stimmt.',
+    'Das kann man besser gesagt haben.', 'Dienstag ich meinte Mittwoch',
+    'Dienstag besser gesagt Mittwoch', 'Friday or rather Saturday',
+    'I know I mean something to her.', 'We said scratch that yesterday.',
+    'I can can tomatoes.', 'We live in Walla Walla.',
+    'Ich fahre nach Baden Baden.', 'They are very very happy.',
+    'I saw Will Will yesterday.', 'We go go home.',
+    'Cats eat cats eat fish.',
+])
+def test_realistic_literal_clauses(source):
+    assert apply(source) == source
+
+
+@pytest.mark.parametrize(('source', 'expected'), [
+    ('Tuesday — I mean — Wednesday.', 'Wednesday.'),
+    ('Dienstag, ähm nein, Mittwoch.', 'Mittwoch.'),
+    ('tomatoes tomatoes tomatoes grow', 'tomatoes grow'),
+    ('ich ich ich ich gehe', 'ich gehe'),
+    ('We should we should go.', 'We should go.'),
+    ('Keep this. Streich das.', ''),
+])
+def test_bounded_disfluencies(source, expected):
+    assert apply(source) == expected

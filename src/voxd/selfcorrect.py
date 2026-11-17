@@ -22,10 +22,19 @@ _EMPHATIC = frozenset(
     "keinen keiner keinem danke bitte really definitely absolutely certainly never not "
     "thanks thank please".split())
 _FILLERS = frozenset("äh ähm öh öhm hm hmm mhm uh uhm um erm".split())
-_DOUBLES = frozenset("die der das dem den sie had that is do".split())
+_DOUBLES = frozenset("die der das dem den sie had that is do can".split())
+_FUNCTION = frozenset(
+    "ich du er sie es wir ihr mir mich dich uns euch mein meine meinen meiner "
+    "der die das ein eine einer einen einem und oder aber denn weil dass wenn "
+    "in an auf mit von zu für bei nach vor um über unter aus am im zum zur "
+    "bin bist ist sind seid war waren habe hast hat haben wird werden kann können "
+    "i you he she it we they me him her us them my your our their "
+    "a an the and or but if that because as of to for from with at by on in "
+    "am is are was were be been have has had do does did will would shall should "
+    "can could may might must ja".split())
 _CUES = {
     ("nein",), ("nee",), ("ne",), ("ich", "meine"), ("ich", "meinte"),
-    ("besser", "gesagt"), ("korrektur",), ("quatsch",), ("äh", "nein"),
+    ("besser", "gesagt"), ("korrektur",), ("quatsch",), ("äh", "nein"), ("ähm", "nein"),
     ("sorry",), ("no",), ("i", "mean"), ("actually",), ("scratch", "that"),
     ("or", "rather"), ("rather",), ("wait",),
 }
@@ -91,9 +100,9 @@ def _correct(tokens: list[_Token]) -> tuple[list[_Token], bool]:
             out.append(tokens[i])
             i += 1
             continue
-        before = bool(out and out[-1].text == ',')
-        after = end < len(tokens) and tokens[end].text == ','
-        tail = phrase in _TAIL and (end == len(tokens) or (
+        before = bool(out and out[-1].text in (',', '-', '—', '–'))
+        after = end < len(tokens) and tokens[end].text in (',', '-', '—', '–')
+        tail = phrase in _TAIL and (i == 0 or (out and out[-1].text == ',')) and (end == len(tokens) or (
             end + 1 == len(tokens) and tokens[end].text in ',.!;'))
         if tail:
             if any(t.opaque for t in out):
@@ -107,7 +116,7 @@ def _correct(tokens: list[_Token]) -> tuple[list[_Token], bool]:
             else:
                 erase_previous = i == 0
             return out, erase_previous
-        if phrase not in _CUES or (len(phrase) == 1 and not (before and after)):
+        if phrase in _TAIL or phrase not in _CUES or not (before and after):
             out.append(tokens[i])
             i += 1
             continue
@@ -176,6 +185,16 @@ def _fill(tokens: list[_Token], language: str) -> list[_Token]:
                 end += 1
             i = end
             continue
+        if t.word:
+            while (end < len(tokens) and tokens[end].word
+                   and tokens[end].lower == t.lower):
+                end += 1
+            if end - i >= 3:
+                capitalized = (i > 0 and t.text[0].isupper() and t.lower != 'i') or any(
+                    x.text[0].isupper() and x.lower != 'i' for x in tokens[i + 1:end])
+                out.extend(tokens[i:end] if capitalized else [t])
+                i = end
+                continue
         out.append(t)
         # A constant-size suffix check; never scan earlier transcript text.
         for size in (3, 2, 1):
@@ -184,6 +203,8 @@ def _fill(tokens: list[_Token], language: str) -> list[_Token]:
             left, right = out[-2 * size:-size], out[-size:]
             if (all(x.word for x in left + right)
                     and [x.lower for x in left] == [x.lower for x in right]
+                    and left[0].lower in _FUNCTION
+                    and not any(x.text[0].isupper() and x.lower != 'i' for x in left + right if x != tokens[0])
                     and not (size == 1 and t.lower in _DOUBLES)):
                 del out[-size:]
                 break
