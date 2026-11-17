@@ -11,6 +11,7 @@ verified end to end.
 
 from __future__ import annotations
 
+import sys
 import threading
 import time
 from dataclasses import dataclass
@@ -83,6 +84,9 @@ class Session:
         self._busy = False
         self._closed = False
         self._workers = set()
+        self._pending_cfg = None
+        self._idle_timer = None
+        self._idle_generation = 0
 
         self.injector = Injector(INJECT_CACHE,
                                  cfg.get("inject.order"),
@@ -173,6 +177,7 @@ class Session:
     def _start(self, raw: bool = False):
         if self.recording or self._busy or self._closed or self.suspended:
             return
+        self._cancel_idle()
         self.raw_mode = raw
         self.recording = True
         device = self.cfg.get("audio.device")
@@ -183,9 +188,12 @@ class Session:
         if self._recorder.error:
             self.recording = False
             self._recorder.stop()
-            self.cb.on_state("problem", problems.recording_problem(self._recorder.error), 0.0)
+            error = self._recorder.error
+            self._recorder = None
+            self._arm_idle()
+            self.cb.on_state("problem", problems.recording_problem(error), 0.0)
             return
-        self.cb.on_state("listening", "", 0.0)
+        self.cb.on_state("listening", self._loading_text(), 0.0)
         # Loading the models while the user is still speaking is what keeps a
         # cold start from costing anything noticeable.
         self._spawn(self._warm)
@@ -208,7 +216,7 @@ class Session:
 
     def _on_block(self, chunk: bytes):
         if self.recording:
-            self.cb.on_state("listening", "", audio.rms(chunk))
+            self.cb.on_state("listening", self._loading_text(), audio.rms(chunk))
 
     def cancel(self):
         with self._control:
@@ -222,6 +230,11 @@ class Session:
             self._recorder.stop()
             self._recorder = None
         self.cb.on_state("cancelled", "", 0.0)
+        if self._pending_cfg is not None and not self._workers:
+            cfg, self._pending_cfg = self._pending_cfg, None
+            self.reconfigure(cfg)
+        else:
+            self._arm_idle()
 
     def stop(self):
         with self._control:
@@ -374,6 +387,12 @@ class Session:
             finally:
                 with self._control:
                     self._workers.discard(threading.current_thread())
+                    if not self._closed and not self._workers and not self.recording and not self._busy:
+                        if self._pending_cfg is not None:
+                            cfg, self._pending_cfg = self._pending_cfg, None
+                            self.reconfigure(cfg)
+                        else:
+                            self._arm_idle()
         worker = threading.Thread(target=run, daemon=True)
         with self._control:
             if self._closed:
@@ -383,8 +402,12 @@ class Session:
 
     def reconfigure(self, cfg):
         with self._control:
-            if self.recording or self._busy or self._workers:
+            if self._closed:
                 return False
+            if self.recording or self._busy or self._workers:
+                self._pending_cfg = cfg
+                return False
+            self._cancel_idle()
             self.release()
             self.redactor.close()
             self.spelling.unload()
@@ -393,12 +416,15 @@ class Session:
             self.redactor = self._build_redactor()
             self.injector = Injector(INJECT_CACHE, cfg.get("inject.order"),
                                      cfg.get("inject.focus_delay_ms", 40), log=self.log)
+        self.cb.on_state("configured", "", 0.0)
         self.preload()
         return True
 
     def close(self):
         with self._control:
             self._closed = True
+            self._pending_cfg = None
+            self._cancel_idle()
             self.cancel()
             workers = list(self._workers)
         for worker in workers:
@@ -411,12 +437,49 @@ class Session:
         with self._control:
             if self.recording or self._busy or self._workers:
                 return False
-        with self._lock:
-            if self._engine is not None:
-                self._engine.unload()
-            self.redactor.unload()
-            self.spelling.unload()
-        return True
+            self._cancel_idle()
+            with self._lock:
+                if self._engine is not None:
+                    self._engine.unload()
+                    self._engine = None
+                    self._engine_key = None
+                self.redactor.unload()
+                self.spelling.unload()
+                _trim_memory()
+            if not self._closed:
+                self.cb.on_state("sleeping", "", 0.0)
+            return True
+
+    def _loading_text(self):
+        return "" if self._engine and self._engine.loaded else "Loading model…"
+
+    def _cancel_idle(self):
+        self._idle_generation += 1
+        if self._idle_timer:
+            self._idle_timer.cancel()
+            self._idle_timer = None
+
+    def _arm_idle(self):
+        with self._control:
+            self._cancel_idle()
+            seconds = self.cfg.get("asr.idle_unload_sec", 300)
+            if self._closed or self.recording or self._busy or self._workers or seconds <= 0:
+                return
+            if not self._engine and self.spelling._spell is None:
+                return
+            generation = self._idle_generation
+            def expire():
+                with self._control:
+                    if generation == self._idle_generation and not self._closed:
+                        self.release()
+            self._idle_timer = threading.Timer(seconds, expire)
+            self._idle_timer.daemon = True
+            self._idle_timer.start()
+
+    def set_idle_unload(self, seconds):
+        with self._control:
+            self.cfg.set("asr.idle_unload_sec", seconds)
+            self._arm_idle()
 
     def status(self) -> dict:
         return {
@@ -428,3 +491,16 @@ class Session:
                        else f"off ({self.redactor.why_unavailable()})",
             "busy": self._busy,
         }
+
+
+def _trim_memory():
+    """Return freed native arenas on glibc; other allocators need no action."""
+    if sys.platform.startswith("linux"):
+        try:
+            import ctypes
+            trim = ctypes.CDLL(None).malloc_trim
+            trim.argtypes = [ctypes.c_size_t]
+            trim.restype = ctypes.c_int
+            trim(0)
+        except (AttributeError, OSError):
+            pass

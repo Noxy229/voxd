@@ -163,9 +163,19 @@ class RecommendStep(Step):
         self.body.addWidget(self.combo)
         self.detail = label("", "caption", wrap=True)
         self.body.addWidget(self.detail)
+        if self.wiz.cfg:
+            language = self.wiz.cfg.get("asr.language", "auto")
+            if language == "auto":
+                language = self.wiz.cfg.get("edit.language", "de")
+            self.language.setCurrentIndex(max(0, self.language.findData(language)))
+        self._refresh()
+        if self.wiz.cfg:
+            index = self.combo.findData(self.wiz.cfg.get("asr.model"))
+            if index >= 0:
+                self.combo.setCurrentIndex(index)
+                self._pick()
         self.language.currentIndexChanged.connect(self._refresh)
         self.combo.currentIndexChanged.connect(self._pick)
-        self._refresh()
 
     def _refresh(self):
         language = self.language.currentData()
@@ -173,6 +183,9 @@ class RecommendStep(Step):
         self.wiz.language = language
         self.combo.clear()
         models = catalog.picker_models(language)
+        current = catalog.get(self.wiz.cfg.get("asr.model")) if self.wiz.cfg else None
+        if current and language in current.languages and current not in models:
+            models.append(current)
         for model in models:
             self.combo.addItem(catalog.picker_label(model, model.id == self.wiz.rec.asr.id,
                                                    download.is_installed(model.id)), model.id)
@@ -258,6 +271,8 @@ class MicStep(Step):
         self.devices = self.wiz.list_inputs()
         for d in self.devices:
             self.combo.addItem(d["label"], d["id"])
+        if self.wiz.cfg:
+            self.combo.setCurrentIndex(max(0, self.combo.findData(self.wiz.cfg.get("audio.device"))))
         self.combo.currentIndexChanged.connect(self._switch)
         self.body.addWidget(self.combo)
 
@@ -379,8 +394,9 @@ class Wizard(QWidget):
     download_progress = Signal(object)
     download_finished = Signal(str)
 
-    def __init__(self, palette: Palette = DARK, machine=None, inputs=None):
+    def __init__(self, palette: Palette = DARK, machine=None, inputs=None, cfg=None):
         super().__init__()
+        self.cfg = cfg
         self.p = palette
         self.machine = machine or hardware.detect()
         self._inputs = inputs

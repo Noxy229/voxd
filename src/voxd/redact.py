@@ -216,6 +216,8 @@ class Redactor:
         self._last_used = time.time()
 
     def _idle_watch(self):
+        if not self.model_path:
+            return
         while not self._closed.wait(5):
             with self._lock:
                 if (self.idle_unload_sec > 0 and self._proc is not None

@@ -73,6 +73,7 @@ DEFAULTS: dict = {
         "device": "",               # empty = system default
     },
     "asr": {
+        "idle_unload_sec": 300,      # 0 = keep resident
         "model": "parakeet-tdt-0.6b-v3-int8",
         "device": "cpu",            # cpu | gpu
         "language": "auto",         # only whisper honours this

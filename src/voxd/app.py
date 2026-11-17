@@ -14,7 +14,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 
 from PySide6.QtCore import QObject, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QAction, QColor, QIcon, QPainter, QPixmap
+from PySide6.QtGui import QAction, QActionGroup, QColor, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
 from . import catalog, ipc, problems
@@ -134,16 +134,19 @@ class Application:
         return QIcon(pm)
 
     def _model_title(self):
-        model = catalog.get(self.cfg.get("asr.model"))
+        model = catalog.get(self.session.cfg.get("asr.model"))
         return model.title if model else "Not configured"
 
     def _update_tray(self):
         if not self.tray:
             return
         self.tray.setIcon(self._tray_icon())
-        status = {"idle": "Idle", "ready": "Ready", "loading": "Models loading",
+        status = {"idle": "Idle", "ready": "Ready", "loading": "Loading model…",
+                  "sleeping": "Sleeping (model unloaded)",
                   "listening": "Listening", "thinking": "Processing", "done": "Ready",
                   "problem": "Needs attention", "cancelled": "Discarded"}.get(self._state, self._state)
+        if self._state == "listening" and self.session._loading_text():
+            status = "Listening · Loading model…"
         latency = f" · Last: {self._last_latency:.1f}s" if self._last_latency is not None else ""
         self.tray.setToolTip(f"voxd — {status}\n{self._model_title()}{latency}")
 
@@ -181,6 +184,16 @@ class Application:
         menu.addSeparator()
         menu.addAction(act_setup)
         menu.addAction(act_release)
+        idle_menu = menu.addMenu("Unload after inactivity")
+        idle_group = QActionGroup(idle_menu)
+        idle_group.setExclusive(True)
+        for title, seconds in (("Never", 0), ("1 min", 60), ("5 min", 300),
+                               ("15 min", 900), ("60 min", 3600)):
+            action = idle_menu.addAction(title)
+            action.setCheckable(True)
+            action.setChecked(self.cfg.get("asr.idle_unload_sec", 300) == seconds)
+            idle_group.addAction(action)
+            action.triggered.connect(lambda checked, value=seconds: self._set_idle(value))
         menu.addSeparator()
         diagnostics = menu.addAction("Diagnostics…")
         diagnostics.triggered.connect(self.open_diagnostics)
@@ -200,6 +213,11 @@ class Application:
 
     # ------------------------------------------------------ session events
     def _on_state(self, state: str, text: str, level: float):
+        if state == "configured":
+            if self.tray:
+                self._model_action.setText("Model: " + self._model_title())
+            self._update_tray()
+            return
         # Late preload completion must not erase an active dictation.
         if state in ("loading", "ready") and self._state in ("listening", "thinking"):
             return
@@ -222,7 +240,7 @@ class Application:
             self.overlay.push_level(level)
             if not self.overlay.isVisible() or self.overlay.state != "listening":
                 self.overlay.show_listening(text)
-            elif text:
+            else:
                 self.overlay.set_text(text)
         elif state == "thinking":
             self.overlay.show_thinking(text)
@@ -232,7 +250,7 @@ class Application:
             self.overlay.show_done("Discarded", hold_ms=700)
         elif state == "problem":
             self.overlay.show_problem(text)
-        elif state in ("idle", "ready"):
+        elif state in ("idle", "ready", "sleeping"):
             self.overlay.dismiss()
 
     def _on_result(self, result):
@@ -266,7 +284,7 @@ class Application:
         from .ui.wizard import Wizard
         if self._quitting or (self.wizard is not None and self.wizard.isVisible()):
             return
-        self.wizard = Wizard(self.palette, machine=machine, inputs=inputs)
+        self.wizard = Wizard(self.palette, machine=machine, inputs=inputs, cfg=self.cfg)
         self.wizard.finished.connect(self._setup_finished)
         self.wizard.closed.connect(lambda: setattr(self.session, "suspended", False))
         self.session.suspended = True
@@ -293,8 +311,6 @@ class Application:
         self.cfg.set("setup.completed", True)
         cfg = self.cfg
         self._background(lambda: self._save_and_configure(cfg))
-        if self.tray:
-            self._model_action.setText("Model: " + self._model_title())
         if self.wizard:
             self.wizard.close()
 
@@ -319,8 +335,7 @@ class Application:
 
     def _save_and_configure(self, cfg):
         self._save(cfg)
-        if not self.session.reconfigure(cfg):
-            self.bridge.state.emit("problem", "model_loading", 0)
+        self.session.reconfigure(cfg)
         self._apply_hotkeys()
 
     def _apply_hotkeys(self):
@@ -346,6 +361,13 @@ class Application:
                 tray = self.tray
                 self.bridge.task.emit(lambda: tray.showMessage("Shortcut setup", message))
 
+    def _set_idle(self, seconds):
+        from copy import deepcopy
+        self.cfg.set("asr.idle_unload_sec", seconds)
+        self.session.set_idle_unload(seconds)
+        snapshot = Config(deepcopy(self.cfg.data))
+        self._background(lambda: self._save(snapshot))
+
     def _set_edit(self, key, value):
         from copy import deepcopy
         self.cfg.set(key, value)
@@ -366,7 +388,7 @@ class Application:
                        "insert-raw": self.session.insert_last_raw}
             result = actions[name]()
             if name == "release" and result:
-                self.bridge.state.emit("idle", "", 0)
+                self.bridge.state.emit("sleeping", "", 0)
         self._background(run)
 
     def open_problem(self):
@@ -419,7 +441,7 @@ class Application:
                         released = self.session.release()
                         request["reply"] = "ok" if released else "busy"
                         if released:
-                            self.bridge.state.emit("idle", "", 0)
+                            self.bridge.state.emit("sleeping", "", 0)
                 finally:
                     request["done"].set()
             self._background(run)

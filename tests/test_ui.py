@@ -186,6 +186,7 @@ def test_plasma_tray_receives_problem_and_throttles_levels(qt):
     app = Application.__new__(Application)
     messages, icons, tips = [], [], []
     app.qt, app.cfg = qt, Config()
+    app.session = SimpleNamespace(cfg=app.cfg, _loading_text=lambda: "")
     from voxd.ui.theme import DARK
     app.palette = DARK
     app.overlay = SimpleNamespace(tray_only=True)
@@ -214,3 +215,24 @@ def test_picker_filters_languages_and_records_selection(wizard, qt):
     step.combo.setCurrentIndex(ids.index('moonshine-v2-tiny-en-int8'))
     assert wizard.result()['asr'] == 'moonshine-v2-tiny-en-int8'
     assert all('en' in catalog.get(mid).languages for mid in ids)
+
+
+def test_existing_settings_preserved(qt, monkeypatch):
+    from voxd.config import Config
+    cfg = Config()
+    cfg.set('asr.model', 'moonshine-v2-tiny-en-int8')
+    cfg.set('asr.language', 'en')
+    cfg.set('edit.language', 'en')
+    cfg.set('audio.device', 7)
+    machine = SimpleNamespace(ram_mb=8192, best_gpu=None,
+                              cpu=SimpleNamespace(logical_cores=8),
+                              system={'os': 'linux'}, summary=lambda: [])
+    monkeypatch.setattr('voxd.download.is_installed', lambda _: False)
+    win = Wizard(machine=machine, inputs=[{'id': 7, 'label': 'Chosen mic'}], cfg=cfg)
+    try:
+        choices = win.result()
+        assert choices['language'] == 'en'
+        assert choices['asr'] == cfg.get('asr.model')
+        assert choices['audio_device'] == 7
+    finally:
+        win.close()
