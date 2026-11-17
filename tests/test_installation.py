@@ -22,7 +22,7 @@ def test_default_has_no_llm_and_small_asr(monkeypatch):
 
 def test_hardware_selection_and_compact_override():
     strong = machine(ram=32768, cores=16, vram=12288)
-    assert bootstrap.installation_plan(strong)['model'].endswith('fp32')
+    assert bootstrap.installation_plan(strong)['model'] in ('parakeet-tdt-0.6b-v3-int8', 'parakeet-ultra-int8')
     assert bootstrap.installation_plan(strong, 'compact')['model'].endswith('int8')
     assert bootstrap.installation_plan(machine(ram=4096, vram=12288))['model'].endswith('int8')
 

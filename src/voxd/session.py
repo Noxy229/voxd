@@ -109,7 +109,10 @@ class Session:
         """Build (and keep) the engine the config asks for."""
         model_id = self.cfg.get("asr.model")
         device = self.cfg.get("asr.device", "cpu")
-        key = (model_id, device)
+        language = self.cfg.get("asr.language", "auto")
+        if language == "auto":
+            language = self.cfg.get("edit.language", "de")
+        key = (model_id, device, language, self.cfg.get("asr.threads", 0))
         with self._lock:
             if self._engine is not None and self._engine_key == key:
                 return self._engine
@@ -119,9 +122,11 @@ class Session:
             if model is None:
                 raise EngineError(f"unknown model in config: {model_id}")
             kw = dict(device=device, threads=self.cfg.get("asr.threads", 0),
-                      language=self.cfg.get("asr.language", "auto"))
+                      language=language)
             if model.engine == "whispercpp":
                 kw["model_file"] = model.files[0].name
+            else:
+                kw["model"] = model
             self._engine = build_engine(model.engine, MODEL_DIR / model.id, **kw)
             self._engine_key = key
             return self._engine

@@ -74,3 +74,25 @@ def test_editor_cannot_silently_remove_question_or_requested_line_breaks(monkeyp
         assert 'removed a question' in note
     finally:
         session.close()
+
+
+def test_engine_cache_changes_with_language_and_model(monkeypatch):
+    session = Session(Config(), inject_enabled=False)
+    created, unloaded = [], []
+    def build(name, directory, **kw):
+        engine = SimpleNamespace(unload=lambda: unloaded.append(True))
+        created.append((name, directory, kw))
+        return engine
+    monkeypatch.setattr('voxd.session.build_engine', build)
+    try:
+        first = session._get_engine()
+        assert session._get_engine() is first
+        session.cfg.set('asr.language', 'en')
+        assert session._get_engine() is not first
+        session.cfg.set('asr.model', 'canary-180m-flash-int8')
+        session._get_engine()
+        assert created[-1][2]['model'].id == 'canary-180m-flash-int8'
+        assert created[-1][2]['language'] == 'en'
+        assert len(unloaded) == 2
+    finally:
+        session.close()

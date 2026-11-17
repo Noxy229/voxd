@@ -25,6 +25,22 @@ from . import Engine, EngineError, Transcript, clean
 DEFAULT_PORT = 8611
 
 
+def gpu_backends():
+    """Detect linked or dynamically loaded ggml backends, never GPU hardware alone."""
+    binary = shutil.which("whisper-server")
+    if not binary:
+        return ()
+    output = ""
+    for command in (["ldd", binary], [binary, "--help"]):
+        try:
+            result = subprocess.run(command, capture_output=True, text=True, timeout=5)
+            output += result.stdout + result.stderr
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+    return tuple(name for name in ("vulkan", "cuda", "hip")
+                 if f"ggml-{name}" in output.lower() or f"lib{name}" in output.lower())
+
+
 def wav_bytes(pcm: bytes, rate: int = 16000) -> bytes:
     n = len(pcm)
     return (b"RIFF" + (36 + n).to_bytes(4, "little") + b"WAVEfmt "
@@ -60,6 +76,8 @@ class WhisperCppEngine(Engine):
         model = d / self.model_file
         if not model.exists():
             raise EngineError(f"model file missing: {model}")
+        if self.device == "gpu" and not gpu_backends():
+            raise EngineError("whisper-server has no verified GPU backend; select CPU or install a Vulkan/CUDA build")
         argv = ["whisper-server", "-m", str(model),
                 "--host", "127.0.0.1", "--port", str(self.port),
                 "-t", str(self.threads or 8),

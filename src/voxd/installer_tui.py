@@ -30,7 +30,7 @@ from textual.widgets import (
     Static,
 )
 
-from . import hardware
+from . import catalog, download, hardware
 from .bootstrap import installation_plan
 
 STAGES = [('preflight', 'Vorbereitung'), ('dependencies', 'Systempakete'),
@@ -41,11 +41,12 @@ ANSI = re.compile(r'\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*(?:\x07|\x1b\\))')
 
 @dataclass(frozen=True)
 class Options:
-    profile: str = 'compact'
+    profile: str = 'auto'
     language: str = 'de'
     autostart: bool = False
     system_deps: bool = True
     install_dir: str = ''
+    model: str = ''
 
 
 def command_for(payload: Path, options: Options, windows: bool) -> list[str]:
@@ -168,6 +169,7 @@ class InstallerApp(App[int]):
                     yield Label('Wörterbuch', classes='field')
                     yield Select([('Deutsch · kein LLM', 'de'), ('Englisch · kein LLM', 'en')],
                                  value=self.initial.language, allow_blank=False, id='language')
+                    yield Select([], allow_blank=True, id='speech-model')
                     yield Checkbox('Bei Anmeldung starten', self.initial.autostart, id='autostart')
                     if sys.platform != 'win32':
                         yield Checkbox('Systempakete installieren (sudo)', self.initial.system_deps, id='system-deps')
@@ -212,17 +214,18 @@ class InstallerApp(App[int]):
         except Exception as error:
             self.main_screen.query_one('#status', Static).update(f'Hardwareprüfung fehlgeschlagen: {error}')
 
+    @on(Select.Changed, '#language')
     @on(Select.Changed, '#profile')
     def update_model(self):
         if self.machine is None:
             return
-        plan = installation_plan(self.machine, str(self.main_screen.query_one('#profile', Select).value))
-        self.main_screen.query_one('#model', Static).update(
-            f'{plan["model"]}\nDownload: ~{plan["download_mb"]} MB'
-            + (' · schon vorhanden' if plan['installed'] else '')
-            + '\nKorrektur: ~1 MB Wörterbuch, keine LLM-Gewichte.\n'
-            + ('Volle Präzision. Keine GPU-Beschleunigung.' if plan['download_mb'] > 1000
-               else 'INT8 · bleibt nach App-Start im Speicher.'))
+        language = str(self.main_screen.query_one('#language', Select).value)
+        plan = installation_plan(self.machine, str(self.main_screen.query_one('#profile', Select).value), language)
+        picker = self.main_screen.query_one('#speech-model', Select)
+        picker.set_options([(catalog.picker_label(m, m.id == plan['model'], download.is_installed(m.id)), m.id)
+                            for m in catalog.picker_models(language)])
+        picker.value = plan['model']
+        self.main_screen.query_one('#model', Static).update(plan['reason'])
 
     def options(self):
         return Options(str(self.main_screen.query_one('#profile', Select).value),
@@ -291,6 +294,9 @@ class InstallerApp(App[int]):
             env = dict(os.environ, VOXD_INSTALL_EVENTS='1', PYTHONUNBUFFERED='1',
                        PYTHONIOENCODING='utf-8', PIP_PROGRESS_BAR='off',
                        PIP_DISABLE_PIP_VERSION_CHECK='1')
+            selected = self.main_screen.query_one('#speech-model', Select).value
+            if isinstance(selected, str):
+                env['VOXD_MODEL'] = selected
             self.process = await asyncio.create_subprocess_exec(
                 *args, cwd=self.payload, env=env, stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.STDOUT, limit=1024 * 1024,
@@ -371,7 +377,7 @@ class InstallerApp(App[int]):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--payload', type=Path, default=Path.cwd())
-    parser.add_argument('--profile', choices=['auto', 'compact'], default='compact')
+    parser.add_argument('--profile', choices=['auto', 'compact'], default='auto')
     parser.add_argument('--language', choices=['de', 'en'], default='de')
     parser.add_argument('--autostart', action='store_true')
     parser.add_argument('--no-system-deps', action='store_true')

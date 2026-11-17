@@ -1,0 +1,168 @@
+{
+  "v3-bench": [
+    {
+      "id": "parakeet-tdt-0.6b-v3-int8",
+      "lang": "de",
+      "load": 2.4030367730010767,
+      "runs": [
+        {
+          "text": "Guten Morgen. Bitte verschiebe den Termin auf n\u00e4chsten Donnerstag um 14 Uhr. Ich m\u00f6chte die neue Anwendung unter Linux testen.",
+          "elapsed": 0.4212029160116799,
+          "rtfx": 19.95192626723526
+        },
+        {
+          "text": "Guten Morgen. Bitte verschiebe den Termin auf n\u00e4chsten Donnerstag um 14 Uhr. Ich m\u00f6chte die neue Anwendung unter Linux testen.",
+          "elapsed": 0.36489986500237137,
+          "rtfx": 23.030453913034226
+        },
+        {
+          "text": "Guten Morgen. Bitte verschiebe den Termin auf n\u00e4chsten Donnerstag um 14 Uhr. Ich m\u00f6chte die neue Anwendung unter Linux testen.",
+          "elapsed": 0.35913945399806835,
+          "rtfx": 23.39985047661938
+        }
+      ],
+      "rss_mib": 1102.1484375
+    },
+    {
+      "id": "parakeet-tdt-0.6b-v3-int8",
+      "lang": "en",
+      "load": 1.4786312360083684,
+      "runs": [
+        {
+          "text": "Good morning. Please move the appointment to next Thursday at 2 in the afternoon. I would like to test the new application on Linux.",
+          "elapsed": 0.45678589801536873,
+          "rtfx": 18.961532266756343
+        },
+        {
+          "text": "Good morning. Please move the appointment to next Thursday at 2 in the afternoon. I would like to test the new application on Linux.",
+          "elapsed": 0.44048047499381937,
+          "rtfx": 19.663438077111632
+        },
+        {
+          "text": "Good morning. Please move the appointment to next Thursday at 2 in the afternoon. I would like to test the new application on Linux.",
+          "elapsed": 0.41486941097537056,
+          "rtfx": 20.877317813946718
+        }
+      ],
+      "rss_mib": 1105.3671875
+    }
+  ],
+  "ultra-bench": [
+    {
+      "id": "parakeet-ultra-int8",
+      "lang": "de",
+      "load": 1.3152203130011912,
+      "runs": [
+        {
+          "text": "Guten Morgen. Bitte verschiebe den Termin auf n\u00e4chsten Donnerstag um 14 Uhr. Ich m\u00f6chte die neue Anwendung unter Linux testen.",
+          "elapsed": 0.4160701820219401,
+          "rtfx": 20.198057652125566
+        },
+        {
+          "text": "Guten Morgen. Bitte verschiebe den Termin auf n\u00e4chsten Donnerstag um 14 Uhr. Ich m\u00f6chte die neue Anwendung unter Linux testen.",
+          "elapsed": 0.3522379829955753,
+          "rtfx": 23.858328543503756
+        },
+        {
+          "text": "Guten Morgen. Bitte verschiebe den Termin auf n\u00e4chsten Donnerstag um 14 Uhr. Ich m\u00f6chte die neue Anwendung unter Linux testen.",
+          "elapsed": 0.3337842260079924,
+          "rtfx": 25.177371694036545
+        }
+      ],
+      "rss_mib": 1153.19140625
+    },
+    {
+      "id": "parakeet-ultra-int8",
+      "lang": "en",
+      "load": 1.0402312260121107,
+      "runs": [
+        {
+          "text": "Good morning. Please move the appointment to next Thursday at 2 in the afternoon. I would like to test the new application on Linux.",
+          "elapsed": 0.42737939598737285,
+          "rtfx": 20.266209895793832
+        },
+        {
+          "text": "Good morning. Please move the appointment to next Thursday at 2 in the afternoon. I would like to test the new application on Linux.",
+          "elapsed": 0.44238691101782024,
+          "rtfx": 19.578699840576405
+        },
+        {
+          "text": "Good morning. Please move the appointment to next Thursday at 2 in the afternoon. I would like to test the new application on Linux.",
+          "elapsed": 0.3392303660220932,
+          "rtfx": 25.532385693483565
+        }
+      ],
+      "rss_mib": 1153.19140625
+    }
+  ],
+  "canary-bench": [
+    {
+      "id": "canary-180m-flash-int8",
+      "lang": "de",
+      "load": 0.7811723919876385,
+      "runs": [
+        {
+          "text": "bitte verschiebe den Termin auf n\u00e4chsten Donnerstag um vierzehn Uhr . Ich m\u00f6chte die neue Anwendung von Talinox testen .",
+          "elapsed": 0.706358935975004,
+          "rtfx": 11.89736420933013
+        },
+        {
+          "text": "bitte verschiebe den Termin auf n\u00e4chsten Donnerstag um vierzehn Uhr . Ich m\u00f6chte die neue Anwendung von Talinox testen .",
+          "elapsed": 0.5470713620015886,
+          "rtfx": 15.36145027416939
+        },
+        {
+          "text": "bitte verschiebe den Termin auf n\u00e4chsten Donnerstag um vierzehn Uhr . Ich m\u00f6chte die neue Anwendung von Talinox testen .",
+          "elapsed": 0.5303622030187398,
+          "rtfx": 15.84541559706996
+        }
+      ],
+      "rss_mib": 504.41796875
+    },
+    {
+      "id": "canary-180m-flash-int8",
+      "lang": "en",
+      "load": 0.5115867880231235,
+      "runs": [
+        {
+          "text": "Good morning. Please move the appointment to next Thursday at two in the afternoon. I would like to test the new application on Linux.",
+          "elapsed": 0.7191785329778213,
+          "rtfx": 12.043408064969027
+        },
+        {
+          "text": "Good morning. Please move the appointment to next Thursday at two in the afternoon. I would like to test the new application on Linux.",
+          "elapsed": 0.6632637110014912,
+          "rtfx": 13.05869807220346
+        },
+        {
+          "text": "Good morning. Please move the appointment to next Thursday at two in the afternoon. I would like to test the new application on Linux.",
+          "elapsed": 0.729325444001006,
+          "rtfx": 11.875851330103519
+        }
+      ],
+      "rss_mib": 513.0234375
+    }
+  ],
+  "extra-v3": {
+    "id": "parakeet-tdt-0.6b-v3-int8",
+    "load": 1.2575067300058436,
+    "rtfx": [
+      19.907397492992793,
+      21.873977158929282,
+      24.787016466688083
+    ],
+    "text": "Am Mittwoch beginnt die Besprechung um halb neun. Bitte \u00f6ffne die Einstellungen und aktivere die automatische Rechtschreibprojektur. Die Rechnung betr\u00e4gt 37,50 Cent.",
+    "rss_mib": 1157.0
+  },
+  "extra-ultra": {
+    "id": "parakeet-ultra-int8",
+    "load": 1.7963476080039982,
+    "rtfx": [
+      24.469565188306344,
+      20.859710634091485,
+      21.160439978685556
+    ],
+    "text": "Am Mittwoch beginnt die Besprechung um halb neun. Bitte \u00f6ffne die Einstellungen und aktivere die automatische Rechtschreibprojektor. Die Rechnung betr\u00e4gt 37,50 Cent.",
+    "rss_mib": 1191.1796875
+  }
+}

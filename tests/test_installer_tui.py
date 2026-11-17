@@ -26,7 +26,7 @@ def test_backend_arguments_do_not_use_shell_and_preserve_spaces(tmp_path):
 
 @pytest.mark.asyncio
 async def test_keyboard_profile_selection_and_progress(tmp_path):
-    app = InstallerApp(tmp_path, detector=machine)
+    app = InstallerApp(tmp_path, Options(profile='compact'), detector=machine)
     async with app.run_test(size=(110, 40)) as pilot:
         await pilot.pause()
         assert not app.query_one('#install', Button).disabled

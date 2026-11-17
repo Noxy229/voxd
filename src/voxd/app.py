@@ -287,6 +287,8 @@ class Application:
         self.cfg.set("edit.enabled", True)
         self.cfg.set("edit.mode", "spelling")
         self.cfg.set("edit.model", "")
+        self.cfg.set("asr.language", choices.get("language", "de"))
+        self.cfg.set("edit.language", choices.get("language", "de"))
         self.cfg.set("setup.version", 3)
         self.cfg.set("setup.completed", True)
         cfg = self.cfg

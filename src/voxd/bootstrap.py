@@ -11,16 +11,23 @@ from . import catalog, download, hardware, ipc
 from .config import MODEL_DIR, STATE_DIR, Config, ensure_dirs
 
 
-def installation_plan(machine, profile='auto') -> dict:
-    rec = catalog.recommend(machine)
-    model = catalog.get('parakeet-tdt-0.6b-v3-int8') if profile == 'compact' else rec.asr
+def installation_plan(machine, profile='auto', language='de', model_id=None) -> dict:
+    rec = catalog.recommend(machine, language)
+    model = min((m for m in catalog.picker_models(language) if m.status == "stable"),
+                key=lambda m: m.size_mb) if profile == 'compact' else rec.asr
+    if model_id:
+        model = catalog.get(model_id)
+        if not model or model.kind != "asr" or model.hidden:
+            raise ValueError(f"Unavailable speech model: {model_id}")
+        if language not in model.languages:
+            raise ValueError(f"{model.title} does not support {language}")
     return {'model': model.id, 'download_mb': model.size_mb,
             'installed': download.is_installed(model.id), 'device': 'cpu',
             'ram_mb': machine.ram_mb, 'cores': machine.cpu.logical_cores,
             'gpus': [{'name': g.name, 'vendor': g.vendor, 'vram_mb': g.vram_mb}
                      for g in machine.gpus],
             'editing': 'offline dictionary + rules (no LLM)',
-            'reason': rec.reason if profile == 'auto' else 'Compact recognition explicitly selected.'}
+            'reason': f'Explicit selection: {model.title}.' if model_id else rec.reason if profile == 'auto' else f'Smallest suitable stable download: {model.title}.'}
 
 
 def provision(plan, language='de', progress=None):
@@ -42,7 +49,7 @@ def provision(plan, language='de', progress=None):
     if cfg.problem:
         raise RuntimeError(cfg.problem)
     for key, value in {'asr.model': plan['model'], 'asr.device': 'cpu',
-                       'edit.enabled': True, 'edit.mode': 'spelling',
+                       'asr.language': language, 'edit.enabled': True, 'edit.mode': 'spelling',
                        'edit.model': '', 'edit.language': language,
                        'edit.idle_unload_sec': 0, 'setup.version': 3,
                        'setup.completed': True}.items():
@@ -55,9 +62,27 @@ def main(argv=None) -> int:
     parser.add_argument('--apply', action='store_true', help='Download models and save settings')
     parser.add_argument('--profile', choices=['auto', 'compact'], default='auto')
     parser.add_argument('--language', choices=['de', 'en'], default='de')
+    parser.add_argument('--model', default=os.environ.get('VOXD_MODEL'), help='Explicit speech model ID')
+    parser.add_argument('--list', nargs='?', const='table', choices=['table', 'json'])
+    parser.add_argument('--remove', metavar='ID')
     args = parser.parse_args(argv)
     try:
-        plan = installation_plan(hardware.detect(), args.profile)
+        if args.list:
+            from dataclasses import asdict
+            models = catalog.picker_models(args.language)
+            print(json.dumps([dict(asdict(m), size_mb=m.size_mb, ram_mb_est=m.ram_mb_est) for m in models], indent=2)
+                  if args.list == 'json' else '\n'.join(m.id + ' | ' + catalog.picker_label(m, installed=download.is_installed(m.id)) for m in models))
+            return 0
+        if args.remove:
+            cfg = Config.load()
+            if cfg.problem:
+                raise ValueError(cfg.problem)
+            if args.remove == cfg.get('asr.model'):
+                raise ValueError('Cannot remove the configured speech model')
+            if not download.remove(args.remove):
+                raise ValueError('Unknown or absent model')
+            return 0
+        plan = installation_plan(hardware.detect(), args.profile, args.language, args.model)
         report = json.dumps(plan, indent=2, ensure_ascii=False)
         if sys.stdout is not None:
             print(report, flush=True)

@@ -136,25 +136,54 @@ weights are retained on disk so custom configurations are not deleted.
 
 ## Hardware and speech weights
 
-The installer checks CPU threads, RAM, GPU vendor and reported VRAM before
-choosing speech recognition precision:
+Choose a speech model in either installer or with `voxd-setup --model ID --apply`.
+`voxd-setup --list` shows language-filtered choices; `--list json` includes metadata.
+`--language de|en` controls filtering and recognition language. `--profile compact`
+selects the smallest suitable stable download (German FastConformer or English
+Moonshine), while automatic recommendations use Canary for weak German machines,
+Moonshine for weak English machines, and Parakeet v3 INT8 for balanced machines.
+Configured models cannot be removed with `voxd-setup --remove ID`.
 
-- Normal or unknown-capacity machines: **Parakeet TDT 0.6B v3 INT8**, about 642 MB.
-- At least 24 GB RAM, 8 threads and a reported GPU with at least 8 GB VRAM:
-  **Parakeet full precision**, about 2.55 GB including `encoder.weights`.
-- `--compact` / `-Compact` always forces INT8, including on powerful machines.
+| Model | Languages | Download MB | Estimated RAM MB | CPU RTFx | Status |
+|---|---|---:|---:|---:|---|
+| Moonshine v2 Tiny English (quantized) | en | 30 | 220 | 102.5 (measured) | stable |
+| FastConformer German 115M CTC INT8 | de | 105 | 450 | 25.0 (estimated) | stable |
+| Canary 180M Flash INT8 | en, de, es, fr | 154 | 550 | 13.1 (measured) | stable |
+| Parakeet v3 0.6B INT8 | Multilingual including DE/EN | 487 | 1500 | 23.0 (measured) | stable |
+| Parakeet ultra 0.6B INT8 | Multilingual including DE/EN | 487 | 1500 | 23.9 (measured) | stable |
+| Qwen3-ASR 0.6B INT8 | Multilingual including DE/EN | 879 | 2500 | 2.0 (estimated) | experimental |
+| Cohere Transcribe 2B INT8 | Multilingual including DE/EN | 1700 | 5500 | 1.7 (estimated) | experimental |
+| Whisper large-v3-turbo Q5_0 | multilingual-99, de, en | 574 | 2200 | 0.3 (estimated) | stable |
+| Whisper large-v3-turbo German Q5_0 | de | 574 | 2200 | 0.3 (estimated) | stable |
+| Nemotron 3.5 ASR Streaming 0.6B INT8 (560ms) | Multilingual including DE/EN | 475 | 1600 | 6.7 (estimated) | Coming later, hidden |
 
-The extra large download is speech recognition, not spelling correction. Both
-presets currently run on the CPU through the bundled sherpa-onnx runtime. GPU
-recognition is not implied by GPU detection. Higher precision is not a guarantee
-of better recognition; compare with your real speech before choosing it for
-quality. The default INT8 recogniser already supports German and English.
-Models are preloaded when voxd starts and stay resident until explicit release
-or exit. Initial application startup still has a load time; repeated recording
-activation does not reload weights. Runtime RAM exceeds model file size.
+RTFx is audio duration divided by recognition time; higher is faster. Estimates
+are planning figures, not measured performance on your machine. RAM estimates
+include runtime overhead and are approximate. All sherpa models run on CPU with
+the bundled wheel. Whisper uses the optional `whisper-server` binary; GPU mode
+requires a verified Vulkan/CUDA/HIP backend. Detecting GPU hardware alone does
+not select GPU recognition. FP32 Parakeet and old LLM IDs remain compatible with
+existing configurations but are hidden in pickers. Qwen/Cohere are explicit opt-in.
+Nemotron is hidden until online feeding and explicit key-release flushing exist.
+Generative sherpa models reject recordings over 30 seconds rather than silently
+losing their tails; Parakeet remains suitable for longer push-to-talk recordings.
 
-Model sources: [Parakeet INT8](https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8),
-[Parakeet full precision](https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3).
+On the i5-13600KF, four CPU threads, short espeak samples: German median RTFx
+was 23.0 for v3 and 23.9 for Ultra; English 19.7 and 20.3. On an additional
+German sample Ultra reached 21.2 versus v3's 21.9, with similar recognition
+errors. **v3 remains the balanced default**: this small synthetic test does not
+establish an Ultra advantage. Models preload once and remain resident.
+Details and transcripts: [local evaluation](docs/ASR-EVALUATION.md).
+
+Sources: [sherpa model exports](https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models),
+[Parakeet v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3),
+[Ultra](https://huggingface.co/moondream/parakeet-ultra),
+[German Whisper](https://huggingface.co/primeline/whisper-large-v3-turbo-german),
+[Qwen3-ASR](https://huggingface.co/Qwen/Qwen3-ASR-0.6B),
+[Cohere](https://huggingface.co/blog/CohereLabs/cohere-transcribe-03-2026-release),
+[Nemotron](https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b).
+Download URLs, factory options and transfer sizes were verified in the supplied
+2026-11-17 research; upstream corpus scores are not local accuracy measurements.
 
 ## KDE Plasma
 
