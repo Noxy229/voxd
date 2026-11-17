@@ -1,0 +1,667 @@
+[
+  {
+    "id": "moonshine-v2-tiny-en-int8",
+    "kind": "asr",
+    "engine": "sherpa",
+    "runtime": "sherpa",
+    "title": "Moonshine v2 Tiny English (quantized)",
+    "family": "Moonshine",
+    "factory": "from_moonshine_v2",
+    "bindings": {
+      "encoder": "encoder_model.ort",
+      "decoder": "decoder_model_merged.ort",
+      "tokens": "tokens.txt"
+    },
+    "options": {},
+    "languages": [
+      "en"
+    ],
+    "german": false,
+    "english": true,
+    "punctuation": true,
+    "streaming": false,
+    "license": "MIT",
+    "min_ram_mb": 220,
+    "speed_cpu": 102.45901639344262,
+    "speed_source": "measured",
+    "measured_on": "Intel i5-13600KF Linux x86_64, sherpa-onnx 2.0.1 CPU, 4 threads, espeak-ng synthetic 8.4/8.66 s, 3 decodes/language; decode-only RTF; RSS high-water includes sequential reloads",
+    "tier": "tiny",
+    "status": "stable",
+    "hidden": false,
+    "blurb": "Offline CPU recognition; evaluate with your own recordings.",
+    "_files": [],
+    "archive": {
+      "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-moonshine-tiny-en-quantized-2026-02-27.tar.bz2",
+      "size_mb": 29.859,
+      "inner_dir": "sherpa-onnx-moonshine-tiny-en-quantized-2026-02-27",
+      "needs_extraction": true,
+      "verified_inner_files": [
+        {
+          "name": "decoder_model_merged.ort",
+          "bytes": 30412256,
+          "size_mb": 30.412256
+        },
+        {
+          "name": "LICENSE",
+          "bytes": 13344,
+          "size_mb": 0.013344
+        },
+        {
+          "name": "tokens.txt",
+          "bytes": 549350,
+          "size_mb": 0.54935
+        },
+        {
+          "name": "encoder_model.ort",
+          "bytes": 13281600,
+          "size_mb": 13.2816
+        }
+      ],
+      "sha256": "sha256:9ec31b342d8fa3240c3b81b8f82e1cf7e3ac467c93ca5a999b741d5887164f8d"
+    },
+    "required_files": [
+      "encoder_model.ort",
+      "decoder_model_merged.ort",
+      "tokens.txt"
+    ],
+    "required_sizes": {
+      "tokens.txt": 549350,
+      "encoder_model.ort": 13281600,
+      "decoder_model_merged.ort": 30412256
+    }
+  },
+  {
+    "id": "fastconformer-de-ctc-int8",
+    "kind": "asr",
+    "engine": "sherpa",
+    "runtime": "sherpa",
+    "title": "FastConformer German 115M CTC INT8",
+    "family": "FastConformer",
+    "factory": "from_nemo_ctc",
+    "bindings": {
+      "model": "model.int8.onnx",
+      "tokens": "tokens.txt"
+    },
+    "options": {
+      "feature_dim": 80
+    },
+    "languages": [
+      "de"
+    ],
+    "german": true,
+    "english": false,
+    "punctuation": true,
+    "streaming": false,
+    "license": "CC-BY-4.0",
+    "min_ram_mb": 450,
+    "speed_cpu": 25.0,
+    "speed_source": "estimated",
+    "measured_on": "",
+    "tier": "small",
+    "status": "stable",
+    "hidden": false,
+    "blurb": "Offline CPU recognition; evaluate with your own recordings.",
+    "_files": [],
+    "archive": {
+      "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-stt_de_fastconformer_hybrid_large_pc-int8.tar.bz2",
+      "size_mb": 104.564,
+      "inner_dir": "sherpa-onnx-nemo-stt_de_fastconformer_hybrid_large_pc-int8",
+      "needs_extraction": true,
+      "verified_inner_files": [
+        {
+          "name": "model.int8.onnx",
+          "bytes": 131652945,
+          "size_mb": 131.652945
+        },
+        {
+          "name": "tokens.txt",
+          "bytes": 10686,
+          "size_mb": 0.010686
+        }
+      ],
+      "sha256": "sha256:600de1bd1d27a3e564805e8808ebd2487b949ce14a9e2ecf10aad41527597f6d"
+    },
+    "required_files": [
+      "model.int8.onnx",
+      "tokens.txt"
+    ],
+    "required_sizes": {
+      "model.int8.onnx": 131652945,
+      "tokens.txt": 10686
+    }
+  },
+  {
+    "id": "canary-180m-flash-int8",
+    "kind": "asr",
+    "engine": "sherpa",
+    "runtime": "sherpa",
+    "title": "Canary 180M Flash INT8",
+    "family": "Canary",
+    "factory": "from_nemo_canary",
+    "bindings": {
+      "encoder": "encoder.int8.onnx",
+      "decoder": "decoder.int8.onnx",
+      "tokens": "tokens.txt"
+    },
+    "options": {
+      "src_lang": "de",
+      "tgt_lang": "de",
+      "feature_dim": 128
+    },
+    "languages": [
+      "en",
+      "de",
+      "es",
+      "fr"
+    ],
+    "german": true,
+    "english": true,
+    "punctuation": true,
+    "streaming": false,
+    "license": "CC-BY-4.0",
+    "min_ram_mb": 550,
+    "speed_cpu": 13.051422605063953,
+    "speed_source": "measured",
+    "measured_on": "Intel i5-13600KF Linux x86_64, sherpa-onnx 2.0.1 CPU, 4 threads, espeak-ng synthetic 8.4/8.66 s, 3 decodes/language; decode-only RTF; RSS high-water includes sequential reloads",
+    "tier": "small",
+    "status": "stable",
+    "hidden": false,
+    "blurb": "Offline CPU recognition; evaluate with your own recordings.",
+    "_files": [],
+    "archive": {
+      "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-canary-180m-flash-en-es-de-fr-int8.tar.bz2",
+      "size_mb": 153.692,
+      "inner_dir": "sherpa-onnx-nemo-canary-180m-flash-en-es-de-fr-int8",
+      "needs_extraction": true,
+      "verified_inner_files": [
+        {
+          "name": "tokens.txt",
+          "bytes": 53555,
+          "size_mb": 0.053555
+        },
+        {
+          "name": "decoder.int8.onnx",
+          "bytes": 74437848,
+          "size_mb": 74.437848
+        },
+        {
+          "name": "encoder.int8.onnx",
+          "bytes": 132678643,
+          "size_mb": 132.678643
+        }
+      ],
+      "sha256": "sha256:7a38ed8b13f014ad632b09ff8d22e0c6f1359dd046af9235d281dfae841b9ab9"
+    },
+    "required_files": [
+      "encoder.int8.onnx",
+      "decoder.int8.onnx",
+      "tokens.txt"
+    ],
+    "required_sizes": {
+      "tokens.txt": 53555,
+      "decoder.int8.onnx": 74437848,
+      "encoder.int8.onnx": 132678643
+    }
+  },
+  {
+    "id": "parakeet-tdt-0.6b-v3-int8",
+    "kind": "asr",
+    "engine": "sherpa",
+    "runtime": "sherpa",
+    "title": "Parakeet v3 0.6B INT8",
+    "family": "Parakeet",
+    "factory": "from_transducer",
+    "bindings": {
+      "encoder": "encoder.int8.onnx",
+      "decoder": "decoder.int8.onnx",
+      "joiner": "joiner.int8.onnx",
+      "tokens": "tokens.txt"
+    },
+    "options": {
+      "feature_dim": 128,
+      "model_type": "nemo_transducer"
+    },
+    "languages": [
+      "bg",
+      "hr",
+      "cs",
+      "da",
+      "nl",
+      "en",
+      "et",
+      "fi",
+      "fr",
+      "de",
+      "el",
+      "hu",
+      "it",
+      "lv",
+      "lt",
+      "mt",
+      "pl",
+      "pt",
+      "ro",
+      "ru",
+      "sk",
+      "sl",
+      "es",
+      "sv",
+      "uk"
+    ],
+    "german": true,
+    "english": true,
+    "punctuation": true,
+    "streaming": false,
+    "license": "CC-BY-4.0",
+    "min_ram_mb": 1500,
+    "speed_cpu": 23.03,
+    "speed_source": "measured",
+    "measured_on": "i5-13600KF, sherpa 2.0.1 CPU, 4 threads, synthetic DE 8.40 s, median of 3; 2026-11-17. Extra DE: v3 21.87x / Ultra 21.16x. See docs/ASR-EVALUATION.md.",
+    "tier": "balanced",
+    "status": "stable",
+    "hidden": false,
+    "blurb": "Multilingual CPU dictation. Two synthetic DE clips tested; natural speech remains unverified.",
+    "_files": [],
+    "archive": {
+      "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2",
+      "size_mb": 487.211,
+      "inner_dir": "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8",
+      "needs_extraction": true,
+      "sha256": "sha256:1495e91b59d7fc53ddca91f3431758ec99f8fa253fdb0e1e851be0f72b14b0f9"
+    },
+    "required_files": [
+      "encoder.int8.onnx",
+      "decoder.int8.onnx",
+      "joiner.int8.onnx",
+      "tokens.txt"
+    ],
+    "required_sizes": {
+      "encoder.int8.onnx": 652184281,
+      "decoder.int8.onnx": 11845275,
+      "joiner.int8.onnx": 6355277,
+      "tokens.txt": 93939
+    }
+  },
+  {
+    "id": "parakeet-ultra-int8",
+    "kind": "asr",
+    "engine": "sherpa",
+    "runtime": "sherpa",
+    "title": "Parakeet ultra 0.6B INT8",
+    "family": "Parakeet",
+    "factory": "from_transducer",
+    "bindings": {
+      "encoder": "encoder.int8.onnx",
+      "decoder": "decoder.int8.onnx",
+      "joiner": "joiner.int8.onnx",
+      "tokens": "tokens.txt"
+    },
+    "options": {
+      "feature_dim": 128,
+      "model_type": "nemo_transducer"
+    },
+    "languages": [
+      "bg",
+      "hr",
+      "cs",
+      "da",
+      "nl",
+      "en",
+      "et",
+      "fi",
+      "fr",
+      "de",
+      "el",
+      "hu",
+      "it",
+      "lv",
+      "lt",
+      "mt",
+      "pl",
+      "pt",
+      "ro",
+      "ru",
+      "sk",
+      "sl",
+      "es",
+      "sv",
+      "uk"
+    ],
+    "german": true,
+    "english": true,
+    "punctuation": true,
+    "streaming": false,
+    "license": "CC-BY-4.0",
+    "min_ram_mb": 1500,
+    "speed_cpu": 23.86,
+    "speed_source": "measured",
+    "measured_on": "i5-13600KF, sherpa 2.0.1 CPU, 4 threads, synthetic DE 8.40 s, median of 3; 2026-11-17. Extra DE: v3 21.87x / Ultra 21.16x. See docs/ASR-EVALUATION.md.",
+    "tier": "quality",
+    "status": "stable",
+    "hidden": false,
+    "blurb": "Multilingual CPU dictation. Two synthetic DE clips tested; natural speech remains unverified.",
+    "_files": [],
+    "archive": {
+      "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-ultra-int8.tar.bz2",
+      "size_mb": 487.134,
+      "inner_dir": "sherpa-onnx-nemo-parakeet-tdt-0.6b-ultra-int8",
+      "needs_extraction": true,
+      "sha256": "sha256:d216b71d7f628b3f2f2a20ee7ead39ff0b075984959eb4bf6ddf8dc8da737c09"
+    },
+    "required_files": [
+      "encoder.int8.onnx",
+      "decoder.int8.onnx",
+      "joiner.int8.onnx",
+      "tokens.txt"
+    ],
+    "required_sizes": {
+      "encoder.int8.onnx": 652282345,
+      "decoder.int8.onnx": 11845274,
+      "joiner.int8.onnx": 6355277,
+      "tokens.txt": 93939
+    }
+  },
+  {
+    "id": "qwen3-asr-06b-int8",
+    "kind": "asr",
+    "engine": "sherpa",
+    "runtime": "sherpa",
+    "title": "Qwen3-ASR 0.6B INT8",
+    "family": "Qwen3-ASR",
+    "factory": "from_qwen3_asr",
+    "bindings": {
+      "conv_frontend": "conv_frontend.onnx",
+      "encoder": "encoder.int8.onnx",
+      "decoder": "decoder.int8.onnx",
+      "tokenizer": "tokenizer"
+    },
+    "options": {
+      "feature_dim": 128,
+      "max_total_len": 1024,
+      "max_new_tokens": 512
+    },
+    "languages": [
+      "zh",
+      "en",
+      "yue",
+      "ar",
+      "de",
+      "fr",
+      "es",
+      "pt",
+      "id",
+      "it",
+      "ko",
+      "ru",
+      "th",
+      "vi",
+      "ja",
+      "tr",
+      "hi",
+      "ms",
+      "nl",
+      "sv",
+      "da",
+      "fi",
+      "pl",
+      "cs",
+      "fil",
+      "fa",
+      "el",
+      "hu",
+      "mk",
+      "ro"
+    ],
+    "german": true,
+    "english": true,
+    "punctuation": true,
+    "streaming": false,
+    "license": "Apache-2.0",
+    "min_ram_mb": 2500,
+    "speed_cpu": 2.0,
+    "speed_source": "estimated",
+    "measured_on": "",
+    "tier": "quality",
+    "status": "experimental",
+    "hidden": false,
+    "blurb": "Experimental; exact-export dictation quality is unverified.",
+    "_files": [],
+    "archive": {
+      "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25.tar.bz2",
+      "size_mb": 878.702,
+      "inner_dir": "sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25",
+      "needs_extraction": true,
+      "sha256": "sha256:393f8a14e2f5fb96746aaab342997a40641001fbd5bf9592a080a8329178ee96"
+    },
+    "required_files": [
+      "conv_frontend.onnx",
+      "encoder.int8.onnx",
+      "decoder.int8.onnx",
+      "tokenizer/tokenizer_config.json",
+      "tokenizer/vocab.json",
+      "tokenizer/merges.txt"
+    ]
+  },
+  {
+    "id": "cohere-transcribe-int8",
+    "kind": "asr",
+    "engine": "sherpa",
+    "runtime": "sherpa",
+    "title": "Cohere Transcribe 2B INT8",
+    "family": "Cohere Transcribe",
+    "factory": "from_cohere_transcribe",
+    "bindings": {
+      "encoder": "encoder.int8.onnx",
+      "decoder": "decoder.int8.onnx",
+      "tokens": "tokens.txt"
+    },
+    "options": {
+      "language": "de",
+      "use_punct": true,
+      "use_itn": true
+    },
+    "languages": [
+      "en",
+      "de",
+      "fr",
+      "it",
+      "es",
+      "pt",
+      "el",
+      "nl",
+      "pl",
+      "ar",
+      "vi",
+      "zh",
+      "ja",
+      "ko"
+    ],
+    "german": true,
+    "english": true,
+    "punctuation": true,
+    "streaming": false,
+    "license": "Apache-2.0",
+    "min_ram_mb": 5500,
+    "speed_cpu": 1.6666666666666667,
+    "speed_source": "estimated",
+    "measured_on": "",
+    "tier": "quality",
+    "status": "experimental",
+    "hidden": false,
+    "blurb": "Experimental; exact-export dictation quality is unverified.",
+    "_files": [],
+    "archive": {
+      "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-cohere-transcribe-14-lang-int8-2026-04-01.tar.bz2",
+      "size_mb": 1699.792,
+      "inner_dir": "sherpa-onnx-cohere-transcribe-14-lang-int8-2026-04-01",
+      "needs_extraction": true,
+      "sha256": "sha256:bd582588d50685a795dcd2807ab77e11361b8312d96c53884682def45ab4206d"
+    },
+    "required_files": [
+      "encoder.int8.onnx",
+      "decoder.int8.onnx",
+      "tokens.txt",
+      "encoder.int8.onnx.data"
+    ]
+  },
+  {
+    "id": "whisper-large-v3-turbo-q5_0",
+    "kind": "asr",
+    "engine": "whispercpp",
+    "runtime": "whispercpp",
+    "title": "Whisper large-v3-turbo Q5_0",
+    "family": "Whisper",
+    "factory": "",
+    "bindings": {},
+    "options": {},
+    "languages": [
+      "multilingual-99",
+      "de",
+      "en"
+    ],
+    "german": true,
+    "english": true,
+    "punctuation": true,
+    "streaming": false,
+    "license": "MIT",
+    "min_ram_mb": 2200,
+    "speed_cpu": 0.30303030303030304,
+    "speed_source": "estimated",
+    "measured_on": "",
+    "tier": "gpu",
+    "status": "stable",
+    "hidden": false,
+    "blurb": "Offline CPU recognition; evaluate with your own recordings.",
+    "_files": [
+      {
+        "name": "ggml-large-v3-turbo-q5_0.bin",
+        "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin",
+        "size_mb": 574.041,
+        "size_bytes": 574041195
+      }
+    ],
+    "required_files": [
+      "ggml-large-v3-turbo-q5_0.bin"
+    ]
+  },
+  {
+    "id": "whisper-turbo-german-q5",
+    "kind": "asr",
+    "engine": "whispercpp",
+    "runtime": "whispercpp",
+    "title": "Whisper large-v3-turbo German Q5_0",
+    "family": "Whisper German",
+    "factory": "",
+    "bindings": {},
+    "options": {},
+    "languages": [
+      "de"
+    ],
+    "german": true,
+    "english": false,
+    "punctuation": true,
+    "streaming": false,
+    "license": "Apache-2.0",
+    "min_ram_mb": 2200,
+    "speed_cpu": 0.30303030303030304,
+    "speed_source": "estimated",
+    "measured_on": "",
+    "tier": "gpu",
+    "status": "stable",
+    "hidden": false,
+    "blurb": "Offline CPU recognition; evaluate with your own recordings.",
+    "_files": [
+      {
+        "name": "ggml-large-v3-turbo-german-q5_0.bin",
+        "url": "https://huggingface.co/MolyProduction/whisper-large-v3-turbo-german-ggml-q5_0/resolve/main/ggml-large-v3-turbo-german-q5_0.bin",
+        "size_mb": 574.041,
+        "size_bytes": 574041195
+      }
+    ],
+    "required_files": [
+      "ggml-large-v3-turbo-german-q5_0.bin"
+    ]
+  },
+  {
+    "id": "nemotron35-streaming-560ms-int8",
+    "kind": "asr",
+    "engine": "sherpa",
+    "runtime": "sherpa",
+    "title": "Nemotron 3.5 ASR Streaming 0.6B INT8 (560ms)",
+    "family": "Nemotron",
+    "factory": "from_transducer",
+    "bindings": {
+      "encoder": "encoder.int8.onnx",
+      "decoder": "decoder.int8.onnx",
+      "joiner": "joiner.int8.onnx",
+      "tokens": "tokens.txt"
+    },
+    "options": {
+      "feature_dim": 80
+    },
+    "languages": [
+      "en",
+      "es",
+      "de",
+      "fr",
+      "it",
+      "ar",
+      "ja",
+      "ko",
+      "pt",
+      "ru",
+      "hi",
+      "zh",
+      "vi",
+      "he",
+      "nl",
+      "cs",
+      "da",
+      "pl",
+      "no",
+      "sv",
+      "th",
+      "tr",
+      "bg",
+      "el",
+      "et",
+      "fi",
+      "hr",
+      "hu",
+      "lt",
+      "lv",
+      "ro",
+      "sk",
+      "uk",
+      "mt",
+      "sl"
+    ],
+    "german": true,
+    "english": true,
+    "punctuation": true,
+    "streaming": true,
+    "license": "OpenMDW-1.1",
+    "min_ram_mb": 1600,
+    "speed_cpu": 6.666666666666667,
+    "speed_source": "estimated",
+    "measured_on": "",
+    "tier": "balanced",
+    "status": "experimental",
+    "hidden": true,
+    "blurb": "Coming later: streaming feed and release flush are not implemented.",
+    "_files": [],
+    "archive": {
+      "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11.tar.bz2",
+      "size_mb": 475.272,
+      "inner_dir": "sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11",
+      "needs_extraction": true,
+      "sha256": "sha256:c6bf5e0df765f9d5b43bc9e0536d4b4b3e7d40bdf5ecf13e45f134c51c05ae3a"
+    },
+    "required_files": [
+      "encoder.int8.onnx",
+      "decoder.int8.onnx",
+      "joiner.int8.onnx",
+      "tokens.txt"
+    ]
+  }
+]

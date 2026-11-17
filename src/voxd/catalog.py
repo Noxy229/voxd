@@ -8,7 +8,9 @@ as measurements.
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, field
+from pathlib import Path
 
 HF = "https://huggingface.co"
 
@@ -17,7 +19,9 @@ HF = "https://huggingface.co"
 class ModelFile:
     name: str
     url: str
-    size_mb: int
+    size_mb: float
+    size_bytes: int | None = None
+    sha256: str | None = None
 
 
 @dataclass
@@ -28,7 +32,23 @@ class Model:
     title: str
     blurb: str
     files: list[ModelFile]
-    languages: str = "multilingual"
+    family: str = ""
+    runtime: str = ""
+    factory: str = ""
+    bindings: dict = field(default_factory=dict)
+    options: dict = field(default_factory=dict)
+    archive: dict | None = None
+    required_files: list[str] = field(default_factory=list)
+    required_sizes: dict[str, int] = field(default_factory=dict)
+    languages: list[str] = field(default_factory=lambda: ["de", "en"])
+    german: bool = True
+    english: bool = True
+    punctuation: bool = True
+    streaming: bool = False
+    tier: str = "balanced"
+    status: str = "stable"
+    hidden: bool = False
+    legacy: bool = False
     license: str = ""
     # Speed as a multiple of real time — higher is better.
     speed_cpu: float | None = None
@@ -41,7 +61,11 @@ class Model:
 
     @property
     def size_mb(self) -> int:
-        return sum(f.size_mb for f in self.files)
+        return self.archive["size_mb"] if self.archive else sum(f.size_mb for f in self.files)
+
+    @property
+    def ram_mb_est(self):
+        return self.min_ram_mb
 
 
 def _parakeet(tag: str, quant: str, enc_mb: int, dec_mb: int, join_mb: int,
@@ -143,6 +167,36 @@ CATALOG: list[Model] = [
           min_ram_mb=3072, min_vram_mb=1600),
 ]
 
+# Exact release artifacts and factory arguments, audited 2026-11-17.
+def _library():
+    rows = json.loads(Path(__file__).with_name("speech_models.json").read_text())
+    return [Model(files=[ModelFile(**f) for f in row.pop("_files")], **row) for row in rows]
+
+
+_legacy = CATALOG
+CATALOG = _library()
+for model in _legacy:
+    if any(m.id == model.id for m in CATALOG):
+        continue
+    model.runtime = "sherpa" if model.engine == "parakeet" else model.engine
+    model.hidden = model.kind == "llm" or "fp32" in model.id
+    model.legacy = True
+    model.family = "Parakeet" if model.engine == "parakeet" else "Whisper" if model.kind == "asr" else model.title
+    if model.kind == "asr":
+        model.needs_gpu = False
+        model.speed_gpu = None
+    if model.engine == "parakeet":
+        model.factory = "from_transducer"
+        model.bindings = {k: k + ".onnx" for k in ("encoder", "decoder", "joiner")}
+        model.bindings["tokens"] = "tokens.txt"
+        model.options = {"feature_dim": 128, "model_type": "nemo_transducer"}
+    model.required_files = [f.name for f in model.files]
+    model.languages = ["de", "en"]
+    if model.kind == "asr":
+        model.blurb = "Legacy checkpoint; CPU speed and dictation quality vary by recording."
+        model.speed_source = "estimated"
+        model.measured_on = ""
+    CATALOG.append(model)
 BY_ID = {m.id: m for m in CATALOG}
 
 
@@ -151,7 +205,20 @@ def get(model_id: str) -> Model | None:
 
 
 def of_kind(kind: str) -> list[Model]:
-    return [m for m in CATALOG if m.kind == kind]
+    return [m for m in CATALOG if m.kind == kind and not m.hidden]
+
+
+def picker_models(language="de"):
+    return [m for m in of_kind("asr") if language in m.languages]
+
+
+def picker_label(model, recommended=False, installed=False):
+    speed = f"{model.speed_cpu:.1f}x RTFx ({model.speed_source})" if model.speed_cpu else "speed unknown"
+    return (f"{model.title} | {'🇩🇪 German · ' if model.german else ''}"
+            f"{', '.join(model.languages)} | {model.size_mb:.0f} MB | "
+            f"RAM ~{model.ram_mb_est} MB | {speed} | {model.status}"
+            + (" | recommended" if recommended else "")
+            + (" | installed" if installed else ""))
 
 
 # --------------------------------------------------------- Recommendation
@@ -166,23 +233,36 @@ class Recommendation:
     llm_device: str = "cpu"
     alternatives: list[Model] = field(default_factory=list)
 
+    alternative_reasons: dict[str, str] = field(default_factory=dict)
+
+    @property
+    def primary(self):
+        return self.asr
+
     @property
     def total_mb(self) -> int:
         return sum(m.size_mb for m in (self.asr, self.llm, self.vad) if m)
 
 
-def recommend(machine) -> Recommendation:
-    """Choose precision by capacity; correction is dictionary-based on every tier.
-
-    VRAM is a capacity signal, not a claim that the bundled CPU runtime can
-    accelerate this graph. Unknown GPU capacity stays on the compact preset.
-    """
-    gpu = machine.best_gpu
-    generous = machine.ram_mb >= 24576 and machine.cpu.logical_cores >= 8
-    generous = generous and gpu is not None and (gpu.vram_mb or 0) >= 8192
-    asr = BY_ID["parakeet-tdt-0.6b-v3-fp32" if generous else "parakeet-tdt-0.6b-v3-int8"]
-    reason = ("Full precision selected from RAM, cores and GPU VRAM; recognition still runs "
-              "on CPU. No editing language model is needed." if generous else
-              "Compact INT8 recognition on CPU; dictionary spelling correction uses no LLM.")
-    return Recommendation(asr=asr, llm=None, vad=None, reason=reason,
-                          alternatives=[BY_ID["parakeet-tdt-0.6b-v3-int8"]] if generous else [])
+def recommend(machine, language="de") -> Recommendation:
+    """Rank stable, language-compatible models within available memory."""
+    ram = getattr(machine, "available_ram_mb", None) or getattr(machine, "ram_available_mb", None) or machine.ram_mb
+    cores = machine.cpu.logical_cores
+    tier = getattr(machine, "tier", None) or ("weak" if ram < 4096 or cores < 4 else "balanced")
+    weak = tier in ("weak", "low", "small", "entry") or ram < 4096 or cores < 4
+    preferred = ("moonshine-v2-tiny-en-int8" if language == "en" else "canary-180m-flash-int8") if weak else "parakeet-tdt-0.6b-v3-int8"
+    candidates = [m for m in picker_models(language) if m.status == "stable"
+                  and m.ram_mb_est <= ram and m.runtime == "sherpa"]
+    candidates.sort(key=lambda m: (m.id != preferred, m.id != "canary-180m-flash-int8", m.size_mb))
+    if not candidates:
+        raise ValueError(f"No speech model fits {language!r} and {ram} MB available RAM")
+    from .engines.whispercpp import gpu_backends
+    if getattr(machine, "best_gpu", None) and gpu_backends():
+        candidates += [m for m in picker_models(language) if m.runtime == "whispercpp"
+                       and m.ram_mb_est <= ram and not m.legacy]
+    asr = candidates[0]
+    reason = f"{asr.title}: {language} support within {ram} MB available RAM; CPU runtime."
+    return Recommendation(asr, None, None, reason, alternatives=candidates[1:],
+                          alternative_reasons={m.id: f"{language} support; ~{m.ram_mb_est} MB RAM; "
+                                               f"{m.speed_source} CPU speed, {m.runtime} runtime."
+                                               for m in candidates[1:]})

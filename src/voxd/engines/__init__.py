@@ -82,7 +82,7 @@ class Engine:
 
 
 def build(engine_name: str, model_dir, **kw) -> Engine:
-    if engine_name == "parakeet":
+    if engine_name in ("parakeet", "sherpa"):
         from .parakeet import ParakeetEngine
         return ParakeetEngine(model_dir, **kw)
     if engine_name == "whispercpp":

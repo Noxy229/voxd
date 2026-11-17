@@ -200,3 +200,17 @@ def test_plasma_tray_receives_problem_and_throttles_levels(qt):
     app._on_state('problem', 'silent_input', 0)
     assert messages[-1][0] == 'No microphone signal'
     assert 'Unmute' in messages[-1][1]
+
+
+def test_picker_filters_languages_and_records_selection(wizard, qt):
+    from voxd import catalog
+    step = wizard.stack.widget(2)
+    step.language.setCurrentIndex(1)
+    qt.processEvents()
+    ids = [step.combo.itemData(i) for i in range(step.combo.count())]
+    assert 'moonshine-v2-tiny-en-int8' in ids
+    assert 'fastconformer-de-ctc-int8' not in ids
+    assert wizard.result()['language'] == 'en'
+    step.combo.setCurrentIndex(ids.index('moonshine-v2-tiny-en-int8'))
+    assert wizard.result()['asr'] == 'moonshine-v2-tiny-en-int8'
+    assert all('en' in catalog.get(mid).languages for mid in ids)

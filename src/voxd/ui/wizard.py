@@ -21,9 +21,9 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from .. import catalog, hardware
+from .. import catalog, download, hardware
 from .theme import DARK, S2, S3, S4, S5, S6, Palette, stylesheet
-from .widgets import Badge, Card, KeyValue, LevelMeter, label, rule, spacer
+from .widgets import Card, KeyValue, LevelMeter, label, rule, spacer
 
 PKG_HINTS = {
     "pacman": "sudo pacman -S --needed {}",
@@ -153,70 +153,37 @@ class RecommendStep(Step):
     lead = ""
 
     def build(self):
-        rec = self.wiz.rec
-        self.wiz.choice = "recommended"
+        self.language = QComboBox()
+        self.language.addItem("Deutsch", "de")
+        self.language.addItem("English", "en")
+        self.body.addWidget(self.language)
+        self.combo = QComboBox()
+        self.combo.setMinimumContentsLength(20)
+        self.combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.body.addWidget(self.combo)
+        self.detail = label("", "caption", wrap=True)
+        self.body.addWidget(self.detail)
+        self.language.currentIndexChanged.connect(self._refresh)
+        self.combo.currentIndexChanged.connect(self._pick)
+        self._refresh()
 
-        main = Card(selectable=True)
-        main.set_selected(True)
-        main.box.setSpacing(S2)
+    def _refresh(self):
+        language = self.language.currentData()
+        self.wiz.rec = catalog.recommend(self.wiz.machine, language)
+        self.wiz.language = language
+        self.combo.clear()
+        models = catalog.picker_models(language)
+        for model in models:
+            self.combo.addItem(catalog.picker_label(model, model.id == self.wiz.rec.asr.id,
+                                                   download.is_installed(model.id)), model.id)
+        self.combo.setCurrentIndex(next(i for i, m in enumerate(models) if m.id == self.wiz.rec.asr.id))
+        self._pick()
 
-        head = QHBoxLayout()
-        head.addWidget(label("Recommended", "section"))
-        head.addStretch(1)
-        head.addWidget(label(f"{rec.total_mb / 1024:.1f} GB download", "caption"))
-        main.box.addLayout(head)
-
-        main.box.addWidget(label(rec.asr.title, wrap=True))
-        main.box.addWidget(label(rec.asr.blurb, "caption", wrap=True))
-        if rec.asr.measured_on:
-            row = QHBoxLayout()
-            row.setSpacing(S2)
-            row.addWidget(Badge("measured", self.p, strong=True))
-            row.addWidget(label(rec.asr.measured_on, "mono", wrap=True), 1)
-            main.box.addLayout(row)
-
-        main.box.addWidget(spacer(S2))
-        if rec.llm:
-            where = "graphics card" if rec.llm_device == "gpu" else "processor"
-            main.box.addWidget(label(
-                f"{rec.llm.title} — self-correction, on the {where}", wrap=True))
-            main.box.addWidget(label(rec.llm.blurb, "caption", wrap=True))
-        else:
-            main.box.addWidget(label("Offline dictionary spelling — no language model", wrap=True))
-            main.box.addWidget(label(
-                "A small bundled dictionary corrects unambiguous lowercase typos. "
-                "Names and ambiguous words stay unchanged. Spoken self-corrections "
-                "such as ‘no, Wednesday’ need the optional LLM mode.", "caption", wrap=True))
-
-        self.body.addWidget(main)
-        self.body.addWidget(label(rec.reason, "caption", wrap=True))
-
-        if rec.alternatives:
-            self.body.addWidget(spacer(S2))
-            self.body.addWidget(label("Alternative", "section"))
-            for alt in rec.alternatives:
-                a = Card(selectable=True)
-                a.box.setSpacing(2)
-                a.box.addWidget(label(alt.title, wrap=True))
-                a.box.addWidget(label(alt.blurb, "caption", wrap=True))
-                if alt.measured_on:
-                    a.box.addWidget(label(alt.measured_on, "mono", wrap=True))
-                self._wire(main, a, alt)
-                self.body.addWidget(a)
-
-    def _wire(self, main: Card, alt: Card, model):
-        def pick_alt():
-            main.set_selected(False)
-            alt.set_selected(True)
+    def _pick(self):
+        model = catalog.get(self.combo.currentData())
+        if model:
             self.wiz.choice = model.id
-
-        def pick_main():
-            alt.set_selected(False)
-            main.set_selected(True)
-            self.wiz.choice = "recommended"
-
-        alt.clicked.connect(pick_alt)
-        main.clicked.connect(pick_main)
+            self.detail.setText(model.blurb + "\n" + model.measured_on + "\n" + self.wiz.rec.reason)
 
 
 # ------------------------------------------------------------ 4 Dependencies
@@ -392,7 +359,8 @@ class DownloadStep(Step):
         models = [catalog.get(mid) for mid in (choices["asr"], choices["llm"]) if mid]
         total = sum(m.size_mb for m in models)
         for m in models:
-            self.rows.add(m.title, f"{m.size_mb / 1024:.1f} GB")
+            self.rows.add(m.title, f"{m.size_mb:.0f} MB · RAM ~{m.ram_mb_est} MB · {m.status}"
+                          + (" · installed" if download.is_installed(m.id) else ""))
         self.status.setText(f"{total / 1024:.1f} GB in total. The download starts "
                             "when you press Finish.")
 
@@ -418,6 +386,7 @@ class Wizard(QWidget):
         self._inputs = inputs
         self.rec = catalog.recommend(self.machine)
         self.choice = "recommended"
+        self.language = "de"
         self.hotkey_label = ("Ctrl + Alt + Space (raw: Ctrl + Alt + Shift + Space; cancel: Ctrl + Alt + Pause)"
                              if self.machine.system.get("os") == "windows" else "Super + H")
         self._monitor = None
@@ -496,7 +465,8 @@ class Wizard(QWidget):
     def result(self) -> dict:
         asr = self.rec.asr if self.choice == "recommended" else catalog.get(self.choice)
         return {"asr": asr.id if asr else None,
-                "asr_device": self.rec.asr_device,
+                "asr_device": "cpu",
+                "language": self.language,
                 "llm": self.rec.llm.id if self.rec.llm else None,
                 "llm_device": self.rec.llm_device,
                 "hotkey": self.hotkey_label,
