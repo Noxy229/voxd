@@ -13,12 +13,19 @@ import re
 import shutil
 import subprocess
 import sys
+import ctypes.util
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 IS_WINDOWS = sys.platform == "win32"
 IS_LINUX = sys.platform.startswith("linux")
 IS_MAC = sys.platform == "darwin"
+ROOT = Path("/")
+
+
+def _path(value: str) -> Path:
+    """Resolve system paths beneath ROOT (replaceable by isolated tests)."""
+    return ROOT / value.lstrip("/")
 
 
 def _run(cmd, timeout=4):
@@ -41,6 +48,10 @@ class Gpu:
     vram_used_mb: int | None = None
     busy_percent: int | None = None
     _sysfs: str | None = None
+    driver: str | None = None
+    device_id: str | None = None
+    integrated: bool | None = None
+    gtt_mb: int | None = None
 
     def free_mb(self) -> int | None:
         if self.vram_mb is None or self.vram_used_mb is None:
@@ -51,7 +62,14 @@ class Gpu:
 def _gpus_linux() -> list[Gpu]:
     out = []
     # Live values come from sysfs, and only amdgpu/i915 provide them.
-    for dev in sorted(Path("/sys/class/drm").glob("card*/device")):
+    for dev in sorted(_path("/sys/bus/pci/devices").glob("*")):
+        try:
+            if not (dev / "class").exists() or not (dev / "vendor").exists():
+                continue
+            if not (dev / "class").read_text().strip().lower().startswith("0x03"):
+                continue
+        except Exception:
+            continue
         total = dev / "mem_info_vram_total"
         if not total.exists():
             continue
@@ -61,16 +79,25 @@ def _gpus_linux() -> list[Gpu]:
             vram = int(total.read_text()) // (1024 * 1024)
         except Exception:
             vram = None
-        g = Gpu(vendor=vendor, name="", vram_mb=vram, _sysfs=str(dev))
+        driver = None
+        try: driver = (dev / "driver").resolve().name
+        except Exception: pass
+        try: device_id = (dev / "device").read_text().strip()
+        except Exception: device_id = None
+        try: gtt = int((dev / "mem_info_gtt_total").read_text()) // (1024 * 1024)
+        except Exception: gtt = None
+        g = Gpu(vendor=vendor, name="", vram_mb=vram, _sysfs=str(dev), driver=driver,
+                device_id=device_id, integrated=(vendor == "intel" or (dev / "boot_vga").exists()), gtt_mb=gtt)
         out.append(g)
 
     # Fill in names via lspci - sysfs only knows numeric IDs.
-    lspci = _run(["lspci", "-mm"])
+    lspci = _run(["lspci", "-Dmm", "-nn"])
     names = [ln for ln in lspci.splitlines() if re.search(r'"(VGA|3D|Display)', ln)]
-    for g, ln in zip(out, names):
+    for ln in names:
         m = re.findall(r'"([^"]*)"', ln)
-        if len(m) >= 3:
-            g.name = m[2].strip()          # field 2 is the chip; 3 would be the board vendor
+        slot = ln.split()[0] if ln.split() else ""
+        g = next((x for x in out if Path(x._sysfs or "").name == slot), None)
+        if g and len(m) >= 3: g.name = m[2].strip()
 
     if not out:  # no sysfs data - at least recover the name
         for ln in names:
@@ -214,6 +241,9 @@ class Cpu:
     logical_cores: int
     efficiency_cores: list[int] = field(default_factory=list)
     performance_cores: list[int] = field(default_factory=list)
+    architecture: str | None = None
+    vendor: str | None = None
+    isa: list[str] = field(default_factory=list)
 
     @property
     def has_hybrid(self) -> bool:
@@ -225,21 +255,31 @@ def detect_cpu() -> Cpu:
     name, physical = platform.processor() or "", logical
     perf: list[int] = []
     eff: list[int] = []
+    vendor = None
+    isa: list[str] = []
 
     if IS_LINUX:
         try:
-            info = Path("/proc/cpuinfo").read_text()
+            info = _path("/proc/cpuinfo").read_text()
             m = re.search(r"model name\s*:\s*(.+)", info)
             if m:
                 name = m.group(1).strip()
-            physical = len({ln.split(":")[1].strip()
-                            for ln in info.splitlines() if ln.startswith("core id")}) or logical
+            blocks = re.split(r"\n\s*\n", info)
+            pairs = set()
+            for block in blocks:
+                vals = dict(re.findall(r"^(physical id|core id|vendor_id|flags|Features)\s*:\s*(.+)$", block, re.M))
+                if "core id" in vals:
+                    pairs.add((vals.get("physical id", "0"), vals["core id"]))
+                if vals.get("vendor_id"): vendor = vals["vendor_id"]
+                flags = set((vals.get("flags") or vals.get("Features") or "").split())
+                isa = sorted(set(isa) | (flags & {"sse4_2", "avx", "avx2", "fma", "f16c", "avx512f", "avx512_vnni", "avx_vnni", "amx_tile", "asimd", "neon", "dotprod"}))
+            physical = len(pairs) or logical
         except Exception:
             pass
         # Performance and efficiency cores differ in maximum clock. That is the
         # most reliable signal available without extra packages.
         freqs: dict[int, int] = {}
-        for c in sorted(Path("/sys/devices/system/cpu").glob("cpu[0-9]*")):
+        for c in sorted(_path("/sys/devices/system/cpu").glob("cpu[0-9]*")):
             f = c / "cpufreq/cpuinfo_max_freq"
             if f.exists():
                 try:
@@ -262,7 +302,8 @@ def detect_cpu() -> Cpu:
             pass
 
     return Cpu(name=name or "unknown", physical_cores=physical,
-               logical_cores=logical, efficiency_cores=eff, performance_cores=perf)
+               logical_cores=logical, efficiency_cores=eff, performance_cores=perf,
+               architecture=platform.machine(), vendor=locals().get("vendor"), isa=locals().get("isa", []))
 
 
 # ---------------------------------------------------------------- RAM / OS
@@ -270,7 +311,7 @@ def detect_cpu() -> Cpu:
 def total_ram_mb() -> int:
     if IS_LINUX:
         try:
-            for ln in Path("/proc/meminfo").read_text().splitlines():
+            for ln in _path("/proc/meminfo").read_text().splitlines():
                 if ln.startswith("MemTotal:"):
                     return int(ln.split()[1]) // 1024
         except Exception:
@@ -338,6 +379,24 @@ class Machine:
     ram_mb: int
     gpus: list[Gpu]
     system: dict
+    available_ram_mb: int | None = None
+    swap_mb: int | None = None
+    backends: dict = field(default_factory=dict)
+
+    @property
+    def tier(self) -> str:
+        if (self.available_ram_mb or self.ram_mb) < 2048 or self.cpu.physical_cores < 2: return "minimal"
+        if self.best_gpu: return "gpu"
+        if self.ram_mb >= 16384 and self.cpu.physical_cores >= 8 and "avx2" in self.cpu.isa: return "high"
+        if self.ram_mb >= 8192 and self.cpu.physical_cores >= 4: return "mid"
+        return "low"
+
+    def capabilities(self) -> dict:
+        return {"tier": self.tier, "architecture": self.cpu.architecture, "isa": self.cpu.isa,
+                "available_ram_mb": self.available_ram_mb, "swap_mb": self.swap_mb,
+                "backends": self.backends, "power": self.system.get("power"),
+                "session": self.system.get("session"), "audio": self.system.get("audio"),
+                "injection_ready": self.system.get("injection_ready")}
 
     @property
     def best_gpu(self) -> Gpu | None:
@@ -352,12 +411,12 @@ class Machine:
             cores += (f"  ({len(c.performance_cores)} performance, "
                       f"{len(c.efficiency_cores)} efficiency threads)")
         rows = [("Processor", f"{c.name}"), ("Cores", cores),
-                ("Memory", f"{self.ram_mb / 1024:.0f} GB")]
+                ("Memory", f"{self.ram_mb / 1024:.0f} GB total / {(self.available_ram_mb or 0) / 1024:.0f} GB available")]
         if self.gpus:
             for g in self.gpus:
                 v = f"{g.vram_mb / 1024:.0f} GB" if g.vram_mb else "size unknown"
                 b = f", {g.backend}" if g.backend else ", not usable"
-                rows.append(("Graphics", f"{g.name or g.vendor} — {v}{b}"))
+                rows.append(("Graphics", f"{g.name or g.vendor} — {v}{b}, {g.driver or 'driver unknown'}"))
         else:
             rows.append(("Graphics", "no discrete card detected"))
         s = self.system
@@ -366,16 +425,40 @@ class Machine:
         return rows
 
     def to_dict(self) -> dict:
-        return {"cpu": asdict(self.cpu), "ram_mb": self.ram_mb,
-                "gpus": [asdict(g) for g in self.gpus], "system": self.system}
+        return {"cpu": asdict(self.cpu), "ram_mb": self.ram_mb, "available_ram_mb": self.available_ram_mb,
+                "swap_mb": self.swap_mb, "tier": self.tier, "capabilities": self.capabilities(),
+                "backends": self.backends, "gpus": [asdict(g) for g in self.gpus], "system": self.system}
 
 
 def detect() -> Machine:
-    return Machine(cpu=detect_cpu(), ram_mb=total_ram_mb(),
-                   gpus=detect_gpus(), system=detect_desktop())
+    ram = total_ram_mb()
+    available = swap = None
+    if IS_LINUX:
+        try:
+            vals = dict((line.split(":", 1)[0], int(line.split()[1]) // 1024)
+                        for line in _path("/proc/meminfo").read_text().splitlines()
+                        if line.startswith(("MemAvailable:", "SwapTotal:")))
+            available, swap = vals.get("MemAvailable"), vals.get("SwapTotal")
+        except Exception: pass
+    gpus = detect_gpus()
+    backends = {"cuda": False, "rocm": False, "vulkan": has_vulkan(), "directml": False,
+                "openvino_npu": False, "coreml": False}
+    evidence = {"vulkan": "loader present" if backends["vulkan"] else "loader absent"}
+    if IS_LINUX:
+        backends["cuda"] = bool(shutil.which("nvidia-smi") or ctypes.util.find_library("cuda"))
+        backends["rocm"] = _path("/dev/kfd").exists() and bool(ctypes.util.find_library("amdhip64"))
+        evidence.update(cuda="libcuda/nvidia-smi" if backends["cuda"] else "not found",
+                        rocm="/dev/kfd and HIP library" if backends["rocm"] else "device/library unavailable")
+    machine = Machine(cpu=detect_cpu(), ram_mb=ram, gpus=gpus, system=detect_desktop(),
+                      available_ram_mb=available, swap_mb=swap, backends=backends)
+    machine.backends["evidence"] = evidence
+    return machine
 
 
 if __name__ == "__main__":
+    if "--json" in sys.argv:
+        print(json.dumps(detect().to_dict(), indent=2))
+        raise SystemExit(0)
     m = detect()
     for k, v in m.summary():
         print(f"  {k:18s} {v}")
