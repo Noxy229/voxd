@@ -76,24 +76,37 @@ def _valid(model, directory, installed=False):
         sizes.update(model.required_sizes)
         required = model.required_files or [f.name for f in model.files]
         sizes.update({f.name: f.size_bytes for f in model.files if f.size_bytes})
-        if installed and not manifest.exists():
-            if model.archive and not all(name in sizes for name in required):
-                return False
-            # Older per-file installs have no receipt. Rounded transfer sizes
-            # still reject tiny/truncated graph files; v3 has exact known sizes.
-            for f in model.files:
-                path = _safe_path(directory, f.name)
-                if f.size_mb > 2 and (not path.is_file() or path.stat().st_size < f.size_mb * 1_000_000 / 2):
-                    return False
         for name in set(required) | set(sizes):
             path = _safe_path(directory, name)
             if not path.is_file() or path.stat().st_size <= 0:
                 return False
             if name in sizes and path.stat().st_size != sizes[name]:
                 return False
+        if installed and model.archive and not manifest.exists() and not all(name in sizes for name in required):
+            return False
+        for f in model.files:
+            if not _file_valid(f, _safe_path(directory, f.name)):
+                return False
         return bool(required)
     except (OSError, ValueError, KeyError, TypeError, DownloadError):
         return False
+
+
+def _file_valid(spec, path):
+    if not path.is_file() or path.stat().st_size <= 0:
+        return False
+    size = path.stat().st_size
+    if spec.size_bytes and size != spec.size_bytes:
+        return False
+    if not spec.size_bytes and size < spec.size_mb * 1_000_000 / 2:
+        return False
+    if spec.sha256:
+        digest = hashlib.sha256()
+        with path.open("rb") as source:
+            for block in iter(lambda: source.read(CHUNK), b""):
+                digest.update(block)
+        return digest.hexdigest() == spec.sha256.removeprefix("sha256:")
+    return True
 
 
 def _manifest(model, directory):
@@ -235,7 +248,10 @@ def fetch_model(model_id: str, on_progress=None) -> Path:
         def report(done, total, rate):
             if on_progress:
                 on_progress(Progress(model_id, Path(spec["url"]).name, done, total, 1, 1, rate))
-        _fetch(spec["url"], archive, report)
+        # A completed transfer survives extraction interruptions. Validation
+        # still runs before extraction and again on the extracted files.
+        if not archive.is_file() or archive.stat().st_size == 0:
+            _fetch(spec["url"], archive, report)
         expected = spec.get("sha256")
         if expected:
             digest = hashlib.sha256()
@@ -248,7 +264,11 @@ def fetch_model(model_id: str, on_progress=None) -> Path:
         # Rebuild extraction after interruption; the compressed transfer resumes.
         shutil.rmtree(partial)
         partial.mkdir()
-        extract_archive(archive, partial, budget)
+        try:
+            extract_archive(archive, partial, budget)
+        except (tarfile.ReadError, zipfile.BadZipFile):
+            archive.unlink(missing_ok=True)
+            raise DownloadError("Invalid archive; retry to download again") from None
         inner = _safe_path(partial, spec["inner_dir"])
         if not _valid(model, inner):
             raise DownloadError("Archive is missing required model files")
@@ -268,7 +288,8 @@ def fetch_model(model_id: str, on_progress=None) -> Path:
                     on_progress(Progress(model_id, _f.name, done,
                                          total or int(_f.size_mb * 1_000_000),
                                          _i, len(model.files), rate))
-            _fetch(f.url, dest, report)
+            if not _file_valid(f, dest):
+                _fetch(f.url, dest, report)
             if f.sha256:
                 if hashlib.sha256(dest.read_bytes()).hexdigest() != f.sha256.removeprefix("sha256:"):
                     dest.unlink()

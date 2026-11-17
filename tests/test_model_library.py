@@ -207,3 +207,95 @@ def test_configured_model_removal_refused(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "CONFIG_PATH", tmp_path / "config.toml")
     monkeypatch.setattr(download, "remove", lambda _: pytest.fail("configured model removed"))
     assert bootstrap.main(["--remove", config.Config().get("asr.model")]) == 1
+
+
+@pytest.mark.parametrize('available,total', [(None, None), (0, 16384)])
+def test_real_machine_unknown_and_exhausted_ram(available, total):
+    from voxd.hardware import Cpu, Machine
+    machine = Machine(Cpu('test', 8, 16, architecture='x86_64', flags=['avx2']),
+                      total, [], {}, available)
+    with pytest.raises(ValueError, match='RAM'):
+        catalog.recommend(machine)
+
+
+@pytest.mark.parametrize('language,expected', [
+    ('en', 'moonshine-v2-tiny-en-int8'), ('de', 'canary-180m-flash-int8')])
+def test_real_machine_without_avx2(language, expected):
+    from voxd.hardware import Cpu, Machine
+    machine = Machine(Cpu('old', 8, 16, architecture='x86_64', flags=['avx']),
+                      16384, [], {}, 8192)
+    assert machine.tier == 'minimal'
+    assert catalog.recommend(machine, language).asr.id == expected
+
+
+def test_fresh_tiny_http_model_rejected(tmp_path, monkeypatch):
+    monkeypatch.setattr(download, 'MODEL_DIR', tmp_path)
+    class Response(io.BytesIO):
+        status = 200
+        headers = {'Content-Length': '1'}
+    monkeypatch.setattr(download.urllib.request, 'urlopen', lambda *a, **k: Response(b'x'))
+    with pytest.raises(download.DownloadError):
+        download.fetch_model('whisper-small')
+    assert not download.is_installed('whisper-small')
+    assert not (tmp_path / 'whisper-small.partial/manifest.json').exists()
+
+
+def test_extraction_retry_reuses_archive(tmp_path, monkeypatch):
+    original = download.extract_archive
+    calls = []
+    def interrupted(*args):
+        calls.append(True)
+        if len(calls) == 1:
+            raise OSError('interrupted extraction')
+        return original(*args)
+    monkeypatch.setattr(download, 'extract_archive', interrupted)
+    with pytest.raises(OSError):
+        test_archive_install_and_manifest(tmp_path, monkeypatch)
+    # The second call must get through extraction without another transfer.
+    def no_network(*args):
+        pytest.fail('complete archive downloaded twice')
+    monkeypatch.setattr(download, '_fetch', no_network)
+    download.fetch_model('test')
+    assert download.is_installed('test')
+
+
+def test_staging_reuses_valid_file_and_rejects_hash(tmp_path, monkeypatch):
+    import hashlib
+    spec = catalog.ModelFile('graph.bin', 'unused', .000004,
+                        sha256=hashlib.sha256(b'good').hexdigest(), size_bytes=4)
+    model = catalog.Model('stage-test', 'asr', 'sherpa', 'Test', '', [spec])
+    monkeypatch.setitem(catalog.BY_ID, model.id, model)
+    monkeypatch.setattr(download, 'MODEL_DIR', tmp_path)
+    staging = tmp_path / (model.id + '.partial')
+    staging.mkdir()
+    (staging / spec.name).write_bytes(b'good')
+    monkeypatch.setattr(download, '_fetch', lambda *a: pytest.fail('valid file refetched'))
+    directory = download.fetch_model(model.id)
+    assert download.is_installed(model.id)
+    (directory / spec.name).write_bytes(b'evil')
+    assert not download.is_installed(model.id)
+
+
+@pytest.mark.parametrize('physical,total,flags,battery,tier,small', [
+    (8, 16384, ['avx'], False, 'minimal', True),
+    (4, 8192, ['avx2'], False, 'low', True),
+    (6, 16384, ['avx2'], False, 'mid', False),
+    (8, 32768, ['avx2'], False, 'high', False),
+])
+def test_hardware_tier_mapping(physical, total, flags, battery, tier, small):
+    from voxd.hardware import Cpu, Machine
+    machine = Machine(Cpu('test', physical, 16, architecture='x86_64', flags=flags),
+                      total, [], {}, 8192, power={'on_battery': battery})
+    assert machine.tier == tier
+    expected = 'moonshine-v2-tiny-en-int8' if small else 'parakeet-tdt-0.6b-v3-int8'
+    assert catalog.recommend(machine, 'en').asr.id == expected
+
+
+def test_gpu_hardware_keeps_cpu_balanced_recommendation(monkeypatch):
+    from voxd.hardware import Cpu, Gpu, Machine
+    machine = Machine(Cpu('test', 8, 16, architecture='x86_64', flags=['avx2']),
+                      32768, [Gpu('nvidia', 'test', 8192, 'cuda', integrated=False)],
+                      {}, 16384)
+    monkeypatch.setattr('voxd.engines.whispercpp.gpu_backends', lambda: ())
+    assert machine.tier == 'gpu'
+    assert catalog.recommend(machine).asr.id == 'parakeet-tdt-0.6b-v3-int8'

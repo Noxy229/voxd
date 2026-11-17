@@ -592,11 +592,14 @@ def runtime_providers() -> dict:
                         if p.is_file() and ("onnxruntime_providers_" in p.name.lower()
                                             or "directml" in p.name.lower()))
         reports.append({"source": "sherpa_onnx package libraries", "providers": sorted(libs)})
+        if spec:
+            reports.append({"source": "sherpa_onnx CPU runtime (bundled wheel)",
+                            "providers": ["CPUExecutionProvider"]})
     except Exception:
         pass
     providers = set()
     for report in reports:
-        if report["source"] == "onnxruntime.get_available_providers":
+        if report["source"] != "sherpa_onnx package libraries":
             providers.update(report["providers"])
         else:
             for path in report["providers"]:

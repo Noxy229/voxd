@@ -246,10 +246,19 @@ class Recommendation:
 
 def recommend(machine, language="de") -> Recommendation:
     """Rank stable, language-compatible models within available memory."""
-    ram = getattr(machine, "available_ram_mb", None) or getattr(machine, "ram_available_mb", None) or machine.ram_mb
+    ram = getattr(machine, "available_ram_mb", None)
+    if ram is None:
+        ram = getattr(machine, "ram_available_mb", None)
+    if ram is None:
+        ram = machine.ram_mb
+    if ram is None:
+        raise ValueError("Available RAM is unknown; cannot recommend a speech model")
     cores = machine.cpu.logical_cores
     tier = getattr(machine, "tier", None) or ("weak" if ram < 4096 or cores < 4 else "balanced")
-    weak = tier in ("weak", "low", "small", "entry") or ram < 4096 or cores < 4
+    weak_tiers = {"minimal": True, "low": True, "mid": False,
+                  "high": False, "gpu": False,
+                  "weak": True, "small": True, "entry": True}
+    weak = weak_tiers.get(tier, False) or ram < 4096 or cores < 4
     preferred = ("moonshine-v2-tiny-en-int8" if language == "en" else "canary-180m-flash-int8") if weak else "parakeet-tdt-0.6b-v3-int8"
     candidates = [m for m in picker_models(language) if m.status == "stable"
                   and m.ram_mb_est <= ram and m.runtime == "sherpa"]

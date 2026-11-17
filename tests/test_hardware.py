@@ -405,3 +405,14 @@ def test_backend_access_denied(tree, monkeypatch):
 def test_cli_json(tree, capsys):
     h.main(['--json'])
     assert json.loads(capsys.readouterr().out)['tier'] == 'minimal'
+
+
+def test_sherpa_cpu_wheel_reports_cpu_without_ort(monkeypatch):
+    def absent(name):
+        raise ImportError(name)
+    monkeypatch.setattr(h.importlib, 'import_module', absent)
+    monkeypatch.setattr(h.importlib.util, 'find_spec', lambda name: SimpleNamespace(
+        submodule_search_locations=[]))
+    report = h.runtime_providers()
+    assert 'CPUExecutionProvider' in report['providers']
+    assert any('sherpa_onnx CPU' in source['source'] for source in report['sources'])
