@@ -1,0 +1,41 @@
+{
+  "audio_seconds": 2.8606875,
+  "rss_before_load_mib": 68.6,
+  "cpu": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19
+  ],
+  "machine": "Linux x86-64; Intel Core i5-13600KF; 20 logical CPUs",
+  "rss_loaded_mib": 1190.6,
+  "warm": {
+    "keypress_to_text_sec": 2.989,
+    "release_to_text_sec": 0.128,
+    "text": "Wir treffen uns morgen um 10 Uhr."
+  },
+  "rss_unloaded_trimmed_mib": 137.9,
+  "idle_cpu_30s_percent": 0.007,
+  "cold": {
+    "keypress_to_text_sec": 3.002,
+    "release_to_text_sec": 0.14,
+    "text": "Wir treffen uns morgen um 10 Uhr."
+  },
+  "method": "Offscreen Application + Session, four CPU recognition threads, German dictionary; isolated XDG; 2 s idle timeout; injected recorder WAV replayed at real-time duration; injection disabled; one warm/cold run; page cache warm."
+}

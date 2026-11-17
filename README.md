@@ -102,8 +102,8 @@ See [installer builds and verification](docs/INSTALLERS.md).
 
 The default editing pass uses [pyspellchecker](https://pyspellchecker.readthedocs.io/)
 and a bundled frequency dictionary. The compressed German dictionary is about
-**1.1 MB**, rather than the previous 1.1 GB Qwen weights. It is loaded once in the
-background and reused. It fixes only unambiguous lowercase typos within one edit
+**1.1 MB**, rather than the previous 1.1 GB Qwen weights. It is loaded lazily in the
+background and reused until idle unloading. It fixes only unambiguous lowercase typos within one edit
 step and ignores very rare proposed corrections. Names, ambiguous spellings,
 URLs, email addresses, inline code, paths and identifiers are preserved.
 Explicit commands such as “Fragezeichen” / “question mark” and “neue Zeile” /
@@ -121,11 +121,12 @@ for mixed dictation. `edit.self_correct` and `edit.remove_fillers` independently
 control repairs and fillers/repetitions; both default to `true` in spelling mode.
 
 This is conservative cleanup, not a grammar engine. Repairs need an explicit
-cue; single-word cues require surrounding commas. Replacement phrases contain
+cue; all repair cues require surrounding commas or dashes. Replacement phrases contain
 one to six words and align with a nearby matching first word or a same-length
 suffix, so ambiguous repairs can be missed or aligned incorrectly. No repair
-crosses a sentence boundary. Terminal “scratch that”, “vergiss das”, and
-“streich das” remove the preceding clause or sentence. Questions and opaque
+crosses a sentence boundary. “Scratch that”, “vergiss das”, and “streich das” remove the preceding
+clause only after a terminal comma, or the preceding sentence when spoken as
+a separate sentence. Questions and opaque
 URLs, emails, inline code, paths and identifiers are retained; repairs touching
 opaque spans are skipped. The filter uses bounded token passes with no model,
 GPU allocation or additional dependency. The old LLM
@@ -172,7 +173,7 @@ On the i5-13600KF, four CPU threads, short espeak samples: German median RTFx
 was 23.0 for v3 and 23.9 for Ultra; English 19.7 and 20.3. On an additional
 German sample Ultra reached 21.2 versus v3's 21.9, with similar recognition
 errors. **v3 remains the balanced default**: this small synthetic test does not
-establish an Ultra advantage. Models preload once and remain resident.
+establish an Ultra advantage. Models preload in the background and unload after five idle minutes by default.
 Details and transcripts: [local evaluation](docs/ASR-EVALUATION.md).
 
 Sources: [sherpa model exports](https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models),
@@ -222,6 +223,40 @@ Linux settings: `~/.config/voxd/config.toml`; models:
 Windows settings and models: `%APPDATA%\voxd\config` and `%APPDATA%\voxd\data`.
 Normal logs and status do not include transcript text. Recordings are capped at
 ten minutes; level monitoring retains no audio.
+
+## Background footprint
+
+Speech recognition and the spelling dictionary unload after five idle minutes
+(`asr.idle_unload_sec = 300`; `0` keeps them resident). The tray's **Unload after
+inactivity** menu offers Never / 1 / 5 / 15 / 60 minutes. Sleeping status means
+the model is unloaded; dictation starts recording immediately while a cold
+model loads, then waits for loading before decoding. Linux/glibc returns freed
+native allocations with `malloc_trim(0)`. No idle polling is used for this timer.
+
+Measured on 2026-11-17, Linux x86-64, Intel i5-13600KF, sherpa-onnx 2.0.1 CPU
+with four recognition threads, Parakeet v3 INT8 and German spelling enabled:
+
+| State | Process RSS |
+|---|---:|
+| UI constructed, before startup preload | 68.6 MiB |
+| Recognizer and dictionary loaded | 1190.6 MiB |
+| Idle unload plus trim | 137.9 MiB |
+
+Idle process CPU over 30 seconds in the offscreen Qt event loop was **0.007%**
+of one core (0.0% rounded). A 2.861-second synthesized German WAV through
+`Session`, injection disabled, took **2.989 s warm / 3.002 s cold** from start
+to text, including speaking time; release-to-text was **0.128 / 0.140 s**.
+Both produced “Wir treffen uns morgen um 10 Uhr.” These are single local runs,
+with cached model files; microphone, physical key dispatch and paste latency
+are excluded. Offscreen Qt had no system tray. Remaining RSS includes imported
+runtime libraries and allocator pages; unloading does not restore first-import RSS.
+
+Reproduce with `PYTHONPATH=src QT_QPA_PLATFORM=offscreen python
+tools/measure_background.py` (requires espeak and ffmpeg). The harness isolates
+all XDG paths, uses a short temporary runtime directory and a read-only-access
+symlink to the installed model, pauses startup preload for the initial sample,
+and uses a two-second unload timeout. Raw results:
+[background measurement](docs/BACKGROUND-FOOTPRINT.json).
 
 ## Development
 
