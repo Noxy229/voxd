@@ -6,8 +6,8 @@ that is how a design system falls apart.
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QColor, QPainter
+from PySide6.QtCore import QRectF, Qt, QTimer, Signal
+from PySide6.QtGui import QPainter
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QSizePolicy, QVBoxLayout, QWidget
 
 from .theme import S1, S2, S3, S4, Palette
@@ -20,9 +20,10 @@ def label(text: str, role: str = "", wrap: bool = False) -> QLabel:
         lb.setProperty("role", role)
     lb.setWordWrap(wrap)
     if wrap:
-        # Without this a word-wrapping QLabel reports too small a height and
-        # gets clipped by the layout.
-        lb.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.MinimumExpanding)
+        # Let layouts use heightForWidth without expanding paragraphs into
+        # the spare vertical space reserved for the page spacer.
+        lb.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Preferred)
+        lb.setMinimumWidth(0)
     lb.setTextInteractionFlags(Qt.TextSelectableByMouse)
     return lb
 
@@ -86,7 +87,7 @@ class KeyValue(QWidget):
         h = QHBoxLayout(row)
         h.setContentsMargins(0, 0, 0, 0)
         h.setSpacing(S3)
-        k = label(key, "caption")
+        k = label(key, "caption", wrap=True)
         k.setFixedWidth(self.kw)
         k.setAlignment(Qt.AlignLeft | Qt.AlignTop)
         v = label(value, value_role, wrap=True)
@@ -97,35 +98,47 @@ class KeyValue(QWidget):
 
 
 class LevelMeter(QWidget):
-    """Horizontal level meter - the same visual language as the overlay."""
+    """The overlay waveform, also used by the microphone test."""
 
     def __init__(self, palette: Palette, bars: int = 40):
         super().__init__()
+        from .waveform import Waveform
         self.p = palette
-        self.n = bars
-        self.levels = [0.0] * bars
-        self.setFixedHeight(28)
+        self.wave = Waveform(bars)
+        self.setFixedHeight(36)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        self._tick = QTimer(self)
+        self._tick.setInterval(16)
+        self._tick.timeout.connect(self._animate)
 
     def push(self, level: float):
-        self.levels = self.levels[1:] + [max(0.0, min(1.0, level))]
+        self.wave.push(level)
+        if self.isVisible():
+            self._tick.start()
+
+    def _animate(self):
+        self.wave.step()
         self.update()
+        if self.wave.level < 0.001 and self.wave.target == 0:
+            self._tick.stop()
+        # Stale microphone feeds decay to silence, then stop completely.
+        import time
+        if time.monotonic() - self.wave.updated > 2:
+            self._tick.stop()
 
     def reset(self):
-        self.levels = [0.0] * self.n
+        self.wave.level = self.wave.target = 0
+        self._tick.stop()
         self.update()
 
+    def hideEvent(self, event):
+        self._tick.stop()
+        super().hideEvent(event)
+
     def paintEvent(self, _e):
-        import math
         qp = QPainter(self)
         qp.setRenderHint(QPainter.Antialiasing)
-        w = self.width() / self.n
-        mid = self.height() / 2
-        for i, lv in enumerate(self.levels):
-            h = max(2.0, (self.height() - 6) * math.sqrt(lv))
-            c = QColor(self.p.accent if lv > 0.01 else self.p.line)
-            c.setAlphaF(0.35 + 0.65 * (i / max(1, self.n - 1)))
-            qp.fillRect(int(i * w), int(mid - h / 2), max(1, int(w) - 1), int(h), c)
+        self.wave.paint(qp, QRectF(0, 2, self.width(), self.height() - 4), self.p)
         qp.end()
 
 

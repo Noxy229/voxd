@@ -15,7 +15,7 @@ import threading
 import time
 from dataclasses import dataclass
 
-from . import audio, catalog, selfcorrect
+from . import audio, catalog, problems, selfcorrect
 from .config import INJECT_CACHE, MODEL_DIR, Config
 from .engines import Engine, EngineError
 from .engines import build as build_engine
@@ -130,6 +130,7 @@ class Session:
         """Warm the recogniser in the background so the first dictation is not
         slower than every later one."""
         def run():
+            self.cb.on_state("loading", "", 0.0)
             try:
                 with self._lock:
                     if self._closed:
@@ -140,10 +141,13 @@ class Session:
                             self.spelling.load()
                         elif not self.redactor.ensure():
                             self.log("recogniser ready; editing model unavailable")
+                            self.cb.on_state("problem", "engine_load_failed", 0.0)
                             return
                 self.log("models ready")
+                self.cb.on_state("ready", "", 0.0)
             except Exception as e:
-                self.log(f"recogniser could not be loaded: {e}")
+                self.log(f"recogniser could not be loaded: {type(e).__name__}")
+                self.cb.on_state("problem", problems.engine_problem(str(e)), 0.0)
         self._spawn(run)
 
     # ---------------------------------------------------------- control
@@ -174,7 +178,7 @@ class Session:
         if self._recorder.error:
             self.recording = False
             self._recorder.stop()
-            self.cb.on_state("problem", f"Cannot record: {self._recorder.error}", 0.0)
+            self.cb.on_state("problem", problems.recording_problem(self._recorder.error), 0.0)
             return
         self.cb.on_state("listening", "", 0.0)
         # Loading the models while the user is still speaking is what keeps a
@@ -188,7 +192,8 @@ class Session:
                     return
                 self._get_engine().load()
         except Exception as e:
-            self.log(f"recogniser not ready: {e}")
+            self.log(f"recogniser not ready: {type(e).__name__}")
+            self.cb.on_state("problem", problems.engine_problem(str(e)), 0.0)
         with self._lock:
             if not self._closed and not self.raw_mode and self.cfg.get("edit.enabled", True):
                 if self.cfg.get("edit.mode") == "spelling":
@@ -198,7 +203,7 @@ class Session:
 
     def _on_block(self, chunk: bytes):
         if self.recording:
-            self.cb.on_state("listening", "", audio.peak(chunk))
+            self.cb.on_state("listening", "", audio.rms(chunk))
 
     def cancel(self):
         with self._control:
@@ -232,7 +237,7 @@ class Session:
                     self._finish(pcm, raw_mode)
             except Exception as e:
                 self.log(f"dictation failed: {type(e).__name__}")
-                self.cb.on_state("problem", "Dictation failed", 0.0)
+                self.cb.on_state("problem", "dictation_failed", 0.0)
             finally:
                 with self._control:
                     self._busy = False
@@ -245,7 +250,7 @@ class Session:
 
         if result.seconds < MIN_RECORD_SEC:
             result.error = "too short"
-            self.cb.on_state("problem", "Too short", 0.0)
+            self.cb.on_state("problem", "too_short", 0.0)
             self.cb.on_result(result)
             return
 
@@ -253,7 +258,7 @@ class Session:
         # people debug the recogniser when the real problem is a gain knob.
         if audio.peak(pcm) < SILENCE_PEAK:
             result.error = "no signal"
-            self.cb.on_state("problem", "Microphone muted or gain too low", 0.0)
+            self.cb.on_state("problem", "silent_input", 0.0)
             self.cb.on_result(result)
             return
 
@@ -263,8 +268,8 @@ class Session:
                 transcript = self._get_engine().transcribe(pcm)
         except Exception as e:
             result.error = f"recognition failed: {e}"
-            self.log(result.error)
-            self.cb.on_state("problem", str(e)[:120], 0.0)
+            self.log(f"recognition failed: {type(e).__name__}")
+            self.cb.on_state("problem", problems.engine_problem(str(e)), 0.0)
             self.cb.on_result(result)
             return
 
@@ -272,7 +277,7 @@ class Session:
         result.asr_seconds = transcript.elapsed
         if not result.raw:
             result.error = "nothing recognised"
-            self.cb.on_state("problem", "Nothing recognised", 0.0)
+            self.cb.on_state("problem", "nothing_recognised", 0.0)
             self.cb.on_result(result)
             return
 
@@ -284,6 +289,12 @@ class Session:
 
         self.last = result
         if self._closed:
+            return
+        if not result.final.strip():
+            # "Streich das" / "scratch that" removed everything: nothing to type.
+            result.error = "discarded by self-correction"
+            self.cb.on_state("cancelled", "", 0.0)
+            self.cb.on_result(result)
             return
         self.cb.on_state("done", result.final, 0.0)
         if not self.inject_enabled:
@@ -301,7 +312,7 @@ class Session:
             # Never lose the text just because no rung could type it.
             self.injector.copy_to_clipboard(result.final)
             result.error = outcome.error
-            self.cb.on_state("problem", "Could not type — text is in the clipboard", 0.0)
+            self.cb.on_state("problem", problems.injection_problem(), 0.0)
 
         self.log(f"done in {result.total_seconds:.2f}s "
                  f"[{transcript.engine}/{result.note}/{result.method}]")
