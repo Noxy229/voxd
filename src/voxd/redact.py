@@ -90,14 +90,17 @@ def spoken_punctuation(text: str) -> str:
     return re.sub(r"[ \t]*\n[ \t]*", "\n", text).strip()
 
 
-def rule_based(text: str, capitalize: bool = True) -> str:
+def rule_based(text: str, capitalize: bool = True, *, remove_fillers: bool = True) -> str:
     """Used when no language model is configured.
 
     Deliberately timid: strip fillers, tidy spacing, capitalise sentences. It
     cannot do self-corrections — claiming otherwise would be worse than doing
     nothing, because the user would trust an edit that never happened.
     """
-    out = _FILLER.sub("", spoken_punctuation(text)).strip()
+    out = spoken_punctuation(text)
+    if remove_fillers:
+        out = _FILLER.sub("", out)
+    out = out.strip()
     out = re.sub(r"\s+([,.!?;:])", r"\1", out)
     out = re.sub(r"[ \t]{2,}", " ", out)
     if capitalize and out and out[0].islower():

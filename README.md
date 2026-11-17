@@ -109,8 +109,26 @@ URLs, email addresses, inline code, paths and identifiers are preserved.
 Explicit commands such as “Fragezeichen” / “question mark” and “neue Zeile” /
 “new line” are converted by rules.
 
-This is conservative spelling cleanup, not a grammar engine. It cannot resolve
-arbitrary spoken self-corrections such as “Tuesday, no, Wednesday”. The old LLM
+A stdlib-only token filter also handles explicit German and English repairs:
+“Das Meeting ist am Dienstag, nein, am Mittwoch” becomes “Das Meeting ist am
+Mittwoch”, and “send it to Tom, sorry, to Anna” becomes “send it to Anna”. It
+removes filler sounds and immediate repetitions of one to three words, while
+retaining grammatical doubles such as “die die”, “had had”, and “is is” (“ja ja”
+collapses). “Also,” is removed only at a sentence start; English “you know” and
+“I mean” fillers require surrounding commas. German “um” without a following
+comma is retained as a preposition. Both languages' correction cues are accepted
+for mixed dictation. `edit.self_correct` and `edit.remove_fillers` independently
+control repairs and fillers/repetitions; both default to `true` in spelling mode.
+
+This is conservative cleanup, not a grammar engine. Repairs need an explicit
+cue; single-word cues require surrounding commas. Replacement phrases contain
+one to six words and align with a nearby matching first word or a same-length
+suffix, so ambiguous repairs can be missed or aligned incorrectly. No repair
+crosses a sentence boundary. Terminal “scratch that”, “vergiss das”, and
+“streich das” remove the preceding clause or sentence. Questions and opaque
+URLs, emails, inline code, paths and identifiers are retained; repairs touching
+opaque spans are skipped. The filter uses bounded token passes with no model,
+GPU allocation or additional dependency. The old LLM
 mode remains available through `edit.mode = "llm"` and an explicit catalogue
 model plus llama-server installation, but is never downloaded by the default
 installer. Older version-1/2 settings migrate to dictionary editing. Existing LLM

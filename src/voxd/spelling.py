@@ -42,7 +42,10 @@ class SpellingEditor:
         with self._lock:
             out = _TOKEN.sub(replace, text)
             first = _TOKEN.match(out.lstrip())
-            return rule_based(out, capitalize=bool(first and first.group().isalpha()))
+            # Session applies the token-aware filter, including its opt-out.
+            # The legacy filler regex would alter opaque spans and German um.
+            return rule_based(out, capitalize=bool(first and first.group().isalpha()),
+                              remove_fillers=False)
 
     def unload(self):
         with self._lock:

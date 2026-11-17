@@ -15,7 +15,7 @@ import threading
 import time
 from dataclasses import dataclass
 
-from . import audio, catalog
+from . import audio, catalog, selfcorrect
 from .config import INJECT_CACHE, MODEL_DIR, Config
 from .engines import Engine, EngineError
 from .engines import build as build_engine
@@ -312,10 +312,18 @@ class Session:
         t0 = time.time()
         if self.cfg.get("edit.mode") == "spelling":
             try:
+                raw = selfcorrect.apply(
+                    raw, self.cfg.get("edit.language", "de"),
+                    fillers=self.cfg.get("edit.remove_fillers", True),
+                    corrections=self.cfg.get("edit.self_correct", True))
+            except Exception as e:
+                self.log(f"self-correction failed: {type(e).__name__}")
+                return raw, "raw (self-correction failed)", time.time() - t0
+            try:
                 return self.spelling.edit(raw), "dictionary + rules", time.time() - t0
             except Exception as e:
                 self.log(f"spelling unavailable: {type(e).__name__}")
-                return rule_based(raw), "punctuation only", time.time() - t0
+                return rule_based(raw, remove_fillers=False), "punctuation only", time.time() - t0
         if not self.redactor.enabled:
             # No model configured: do the little that can be done honestly,
             # and say so rather than implying corrections were applied.

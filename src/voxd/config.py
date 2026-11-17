@@ -87,6 +87,8 @@ DEFAULTS: dict = {
         "model": "",
         "mode": "spelling",       # spelling | llm
         "language": "de",
+        "self_correct": True,
+        "remove_fillers": True,
         "device": "cpu",
         "port": 8612,
         "idle_unload_sec": 0,  # 0 = stay resident until explicitly unloaded
