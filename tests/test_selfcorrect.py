@@ -71,7 +71,7 @@ def test_positive(source, expected):
     'https://example.com/ähm?x=1', '`the the, no, a`', 'a/b/ähm', 'x_y_ähm',
     'hello@example.com', 'uh123', r'C:\um\ähm.txt', '/tmp/um',
     '`ähm` `ähm`', 'foo_bar foo_bar', 'file1 file1',
-    'Is uh uh the answer?', 'Keep this? Scratch that.',
+    'Keep this? Scratch that.',
     'The path /tmp/old, no, /tmp/new.', 'um drei Uhr', 'um das Haus',
     '/tmp/old, scratch that.', 'Use /tmp/old. Scratch that.',
 ])
@@ -196,3 +196,14 @@ def test_realistic_literal_clauses(source):
 ])
 def test_bounded_disfluencies(source, expected):
     assert apply(source) == expected
+
+
+@pytest.mark.parametrize(("text", "expected"), [
+    ("Kannst du mir, äh, die Datei schicken?", "Kannst du mir die Datei schicken?"),
+    ("Ähm, kommst du morgen?", "Kommst du morgen?"),
+    ("Is uh uh the answer?", "Is the answer?"),
+    ("Is it Tuesday, no, Wednesday?", "Is it Tuesday, no, Wednesday?"),
+    ("Kommst du am Montag, nein, am Dienstag?", "Kommst du am Montag, nein, am Dienstag?"),
+])
+def test_questions_drop_fillers_but_keep_wording(text, expected):
+    assert apply(text) == expected

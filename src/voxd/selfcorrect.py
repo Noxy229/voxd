@@ -235,32 +235,34 @@ def apply(text: str, language: str = 'de', *, fillers: bool = True,
     for sentence in sentences:
         original = sentence
         leading_filler_removed = False
-        if not any(t.text == '?' for t in sentence):
-            if corrections:
-                sentence, erase = _correct(sentence)
-                if erase and result:
-                    if any(t.text == '?' or t.opaque for t in result[-1]):
-                        sentence = original
-                    else:
-                        result.pop()
-            if fillers:
-                first = sentence[0] if sentence else None
-                sentence = _fill(sentence, language)
-                leading_filler_removed = bool(sentence and sentence[0] != first)
-            if sentence != original:
-                changed_starts.update(t.start for t in sentence)
-                # Clean punctuation only where an edit happened.
-                clean = []
-                for t in sentence:
-                    if t.text == ',' and (not clean or clean[-1].text == ','):
-                        continue
-                    if t.text in '.!;' and clean and clean[-1].text == ',':
-                        clean.pop()
-                    clean.append(t)
-                sentence = clean if any(t.word or t.opaque for t in clean) else []
-                if sentence and sentence[0].word and leading_filler_removed:
-                    t = sentence[0]
-                    sentence[0] = replace(t, text=t.text[0].upper() + t.text[1:])
+        # Questions keep their wording ("Is it Tuesday, no, Wednesday?" is a
+        # real question), but fillers can still go: they never carry meaning.
+        question = any(t.text == '?' for t in sentence)
+        if corrections and not question:
+            sentence, erase = _correct(sentence)
+            if erase and result:
+                if any(t.text == '?' or t.opaque for t in result[-1]):
+                    sentence = original
+                else:
+                    result.pop()
+        if fillers:
+            first = sentence[0] if sentence else None
+            sentence = _fill(sentence, language)
+            leading_filler_removed = bool(sentence and sentence[0] != first)
+        if sentence != original:
+            changed_starts.update(t.start for t in sentence)
+            # Clean punctuation only where an edit happened.
+            clean = []
+            for t in sentence:
+                if t.text == ',' and (not clean or clean[-1].text == ','):
+                    continue
+                if t.text in '.!;' and clean and clean[-1].text == ',':
+                    clean.pop()
+                clean.append(t)
+            sentence = clean if any(t.word or t.opaque for t in clean) else []
+            if sentence and sentence[0].word and leading_filler_removed:
+                t = sentence[0]
+                sentence[0] = replace(t, text=t.text[0].upper() + t.text[1:])
         result.append(sentence)
     selected = [t for sentence in result for t in sentence]
     if selected == tokens:
