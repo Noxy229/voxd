@@ -147,3 +147,15 @@ def test_spelling_does_not_reapply_legacy_filler_regex():
     assert editor.edit('um drei, nein, um vier Uhr') == 'Um drei, nein, um vier Uhr'
     assert editor.edit('Ähm, hello') == 'Ähm, hello'
     assert editor.edit('`ähm` https://example.com/um') == '`ähm` https://example.com/um'
+
+
+@pytest.mark.parametrize(("text", "expected"), [
+    ("Wir treffen uns um 15 Uhr, nein, 16 Uhr.", "Wir treffen uns um 16 Uhr."),
+    ("Der Termin ist um 9:30, nein, um 10:00.", "Der Termin ist um 10:00."),
+    ("Ich habe keine Zeit, nein, wirklich nicht.", "Ich habe keine Zeit, nein, wirklich nicht."),
+    ("Möchtest du Kaffee, nein danke.", "Möchtest du Kaffee, nein danke."),
+    ("I am not coming, no, really not.", "I am not coming, no, really not."),
+    ("Siehe https://example.com/a, nein, danke.", "Siehe https://example.com/a, nein, danke."),
+])
+def test_numbers_and_emphasis(text, expected):
+    assert apply(text) == expected

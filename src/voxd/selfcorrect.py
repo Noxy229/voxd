@@ -12,6 +12,15 @@ from dataclasses import dataclass, replace
 _CHUNK = re.compile(r"`[^`]*`|[^\s`]+|`")
 _PART = re.compile(r"[^\W\d_]+(?:['’][^\W\d_]+)*|[^\w\s]", re.UNICODE)
 _OPAQUE = re.compile(r"[@/\\_\d]")
+# Plain numbers and clock times ("15", "16:30", "3.5") are ordinary words here,
+# so "um 15 Uhr, nein, 16 Uhr" can be repaired.
+_NUMBER = re.compile(r"\d+(?:[.:]\d+)*")
+# After these, a cue is emphasis or politeness, not a repair:
+# "keine Zeit, nein, wirklich nicht", "Kaffee, nein danke", "no, thanks".
+_EMPHATIC = frozenset(
+    "wirklich echt gar überhaupt absolut bestimmt sicher nie niemals nicht kein keine "
+    "keinen keiner keinem danke bitte really definitely absolutely certainly never not "
+    "thanks thank please".split())
 _FILLERS = frozenset("äh ähm öh öhm hm hmm mhm uh uhm um erm".split())
 _DOUBLES = frozenset("die der das dem den sie had that is do".split())
 _CUES = {
@@ -42,6 +51,12 @@ def _tokens(text: str) -> list[_Token]:
     out = []
     for match in _CHUNK.finditer(text):
         chunk = match.group()
+        bare = chunk.rstrip(',.!?;:')
+        if bare and _NUMBER.fullmatch(bare):
+            out.append(_Token(bare, match.start(), match.start() + len(bare), word=True))
+            for i in range(len(bare), len(chunk)):
+                out.append(_Token(chunk[i], match.start() + i, match.start() + i + 1))
+            continue
         if chunk.startswith('`') or _OPAQUE.search(chunk) or chunk.startswith('www.'):
             # Sentence punctuation is outside the protected payload.
             end = len(chunk) if chunk.startswith('`') else len(chunk.rstrip(',.!?;:'))
@@ -101,7 +116,9 @@ def _correct(tokens: list[_Token]) -> tuple[list[_Token], bool]:
         while bend < len(tokens) and tokens[bend].word and bend - bstart < 7:
             bend += 1
         size = bend - bstart
-        if not 1 <= size <= 6 or (bend < len(tokens) and tokens[bend].text not in ',.!;'):
+        emphatic = size and tokens[bstart].lower in _EMPHATIC
+        if (emphatic or not 1 <= size <= 6
+                or (bend < len(tokens) and tokens[bend].text not in ',.!;')):
             out.append(tokens[i])
             i += 1
             continue
