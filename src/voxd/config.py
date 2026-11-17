@@ -110,6 +110,18 @@ DEFAULTS: dict = {
     },
 }
 
+WINDOWS_HOTKEYS = {"toggle": "Ctrl+Alt+Space", "raw": "Ctrl+Alt+Shift+Space",
+                   "cancel": "Ctrl+Alt+Pause"}
+OLD_HOTKEYS = {"toggle": "Super+H", "raw": "Super+Shift+H",
+               "cancel": "Super+Alt+H"}
+
+
+def platform_defaults() -> dict:
+    defaults = _deep_merge(DEFAULTS, {})
+    if IS_WINDOWS:
+        defaults["hotkeys"].update(WINDOWS_HOTKEYS)
+    return defaults
+
 
 def _deep_merge(base: dict, over: dict) -> dict:
     out = copy.deepcopy(base)
@@ -122,7 +134,7 @@ def _deep_merge(base: dict, over: dict) -> dict:
 
 @dataclass
 class Config:
-    data: dict = field(default_factory=lambda: _deep_merge(DEFAULTS, {}))
+    data: dict = field(default_factory=platform_defaults)
     problem: str = ""               # non-empty if the file could not be read
 
     # -- access --------------------------------------------------------
@@ -160,7 +172,12 @@ class Config:
             if saved.get("setup", {}).get("version", 1) < 3:
                 saved.setdefault("edit", {}).update(mode="spelling", model="", language="de")
                 saved.setdefault("setup", {})["version"] = 3
-            cfg.data = _deep_merge(DEFAULTS, saved)
+            if IS_WINDOWS:
+                old = saved.get("hotkeys", {})
+                for action, value in OLD_HOTKEYS.items():
+                    if old.get(action) == value:
+                        old[action] = WINDOWS_HOTKEYS[action]
+            cfg.data = _deep_merge(platform_defaults(), saved)
         except Exception as e:
             cfg.problem = f"{CONFIG_PATH} could not be read ({e}); using defaults"
         return cfg

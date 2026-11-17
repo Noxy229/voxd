@@ -13,7 +13,7 @@ fall back to telling the user what to bind by hand instead of pretending.
 from __future__ import annotations
 
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 IS_WINDOWS = sys.platform == "win32"
 
@@ -23,6 +23,7 @@ class BindResult:
     ok: bool
     how: str                 # what was done, or what the user must do
     manual_hint: str = ""    # non-empty when the user has to act
+    bound: dict[str, str] = field(default_factory=dict)  # actual Windows accelerators
 
 
 def backend():

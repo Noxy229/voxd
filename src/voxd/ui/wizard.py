@@ -346,8 +346,8 @@ class HotkeyStep(Step):
 
         desktop = (sysinfo.get("desktop") or "").lower()
         if sysinfo.get("os") == "windows":
-            note = ("Registered directly with Windows. If another program has "
-                    "already claimed the combination, voxd will say so.")
+            note = ("Win + H opens Windows voice typing, so voxd uses Ctrl + Alt + Space. "
+                    "If a shortcut is claimed, voxd tries alternatives and names the binding.")
         elif any(k in desktop for k in ("hyprland", "sway", "river", "niri")):
             note = (f"Written into your {desktop.title()} configuration as a key "
                     "binding. On Wayland that is the only reliable route — the "
@@ -417,8 +417,8 @@ class Wizard(QWidget):
         self.machine = machine or hardware.detect()
         self.rec = catalog.recommend(self.machine)
         self.choice = "recommended"
-        self.hotkey_label = ("Win + H" if self.machine.system.get("os") == "windows"
-                             else "Super + H")
+        self.hotkey_label = ("Ctrl + Alt + Space (raw: Ctrl + Alt + Shift + Space; cancel: Ctrl + Alt + Pause)"
+                             if self.machine.system.get("os") == "windows" else "Super + H")
         self._monitor = None
         self._downloading = False
 
