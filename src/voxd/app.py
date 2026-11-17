@@ -69,6 +69,14 @@ class Application:
                                     for k in ("toggle", "raw", "cancel")})
             if not result.ok:
                 log(result.how, result.manual_hint)
+            if result.bound:
+                changed = any(value != self.cfg.get(f"hotkeys.{key}") for key, value in result.bound.items())
+                for key, value in result.bound.items():
+                    self.cfg.set(f"hotkeys.{key}", value)
+                if changed:
+                    self.cfg.save()
+                    if self.tray:
+                        self.tray.showMessage("Shortcut setup", "Using " + ", ".join(result.bound.values()))
         self.wizard = None
         if not self.cfg.get("setup.completed", False):
             QTimer.singleShot(0, self.open_setup)
@@ -218,6 +226,14 @@ class Application:
             log(result.how, result.manual_hint)
             if self.tray:
                 self.tray.showMessage("Shortcut setup", result.how + "\n" + result.manual_hint)
+        changed = sys.platform == "win32" and any(result.bound.get(key) != value
+                                                   for key, value in bindings.items())
+        if sys.platform == "win32" and result.bound:
+            for key, value in result.bound.items():
+                self.cfg.set(f"hotkeys.{key}", value)
+            self.cfg.save()
+            if changed and self.tray:
+                self.tray.showMessage("Shortcut setup", "Using " + ", ".join(result.bound.values()))
 
     # ---------------------------------------------------------- lifecycle
     def _dispatch(self, name):

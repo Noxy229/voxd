@@ -174,8 +174,11 @@ manual Ctrl+V. Plasma uses tray status, avoiding Qt overlay focus theft on KWin.
 `xdotool` is reserved for X11. Klipper may retain transcripts in clipboard history.
 Clipboard restoration preserves previous text, not arbitrary MIME data.
 
-Windows registers shortcuts at each application startup. Existing shortcut
-conflicts are reported; no exclusive shortcut availability is assumed.
+Windows registers shortcuts at each application startup. Win + H belongs to
+Windows voice typing (and Win + Alt + H focuses its keyboard controls), so voxd
+defaults to Ctrl + Alt + Space, Ctrl + Alt + Shift + Space, and Ctrl + Alt + Pause.
+If a binding is claimed, voxd tries documented alternatives and reports the
+shortcut it registered.
 
 ## Settings and control
 
