@@ -109,8 +109,10 @@ URLs, email addresses, inline code, paths and identifiers are preserved.
 Explicit commands such as “Fragezeichen” / “question mark” and “neue Zeile” /
 “new line” are converted by rules.
 
-This is conservative spelling cleanup, not a grammar engine. It cannot resolve
-arbitrary spoken self-corrections such as “Tuesday, no, Wednesday”. The old LLM
+The spelling pass also removes common fillers and resolves explicit short
+self-corrections such as “Tuesday, no, Wednesday”. It uses conservative
+alignment rules, so ambiguous or longer corrections may remain unchanged; it
+is not a grammar engine. The old LLM
 mode remains available through `edit.mode = "llm"` and an explicit catalogue
 model plus llama-server installation, but is never downloaded by the default
 installer. Older version-1/2 settings migrate to dictionary editing. Existing LLM

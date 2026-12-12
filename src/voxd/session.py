@@ -28,6 +28,7 @@ from .redact import (
     within_bounds,
 )
 from .spelling import SpellingEditor
+from . import selfcorrect
 
 MIN_RECORD_SEC = 0.35
 SILENCE_PEAK = 0.004        # below this the microphone is effectively dead
@@ -312,6 +313,11 @@ class Session:
         t0 = time.time()
         if self.cfg.get("edit.mode") == "spelling":
             try:
+                raw = selfcorrect.apply(
+                    raw, self.cfg.get("edit.language", "de"),
+                    fillers=self.cfg.get("edit.remove_fillers", True),
+                    corrections=self.cfg.get("edit.self_correct", True),
+                )
                 return self.spelling.edit(raw), "dictionary + rules", time.time() - t0
             except Exception as e:
                 self.log(f"spelling unavailable: {type(e).__name__}")
